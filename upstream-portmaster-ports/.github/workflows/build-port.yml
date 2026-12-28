@@ -1,0 +1,119 @@
+name: build port
+
+# Builds a port from the newest source and puts it into the test version (pre-release "nightly") of the port's repository.
+# Called by the ports' own workflows. The list of this source (release.yaml) only takes full releases, so a build reaches
+# players once publish-port.yml, started by hand, has made a full release of it.
+on:
+  workflow_call:
+    inputs:
+      sources:
+        description: "Polarrrris' repositories to build from, separated by spaces"
+        required: true
+        type: string
+      zip:
+        description: "The file ci/build.sh makes"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency: build-port
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.heads.outputs.build }}
+      heads: ${{ steps.heads.outputs.heads }}
+      key: ${{ steps.heads.outputs.key }}
+    steps:
+      - id: list
+        env:
+          SOURCES: ${{ inputs.sources }}
+        run: |
+          heads=
+          for repo in $SOURCES; do
+            head=$(git ls-remote "https://github.com/Polarrrris/$repo.git" HEAD | cut -f1)
+            [ ${#head} = 40 ]
+            heads="$heads $repo=$head"
+          done
+          echo "heads=${heads# }" >> "$GITHUB_OUTPUT"
+          echo "key=built-$(echo "$heads $GITHUB_SHA" | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
+      # Set once a build of the same sources was made, whatever came of it
+      - id: built
+        uses: actions/cache/restore@v4
+        with:
+          path: built
+          key: ${{ steps.list.outputs.key }}
+          lookup-only: true
+      - id: heads
+        env:
+          HEADS: ${{ steps.list.outputs.heads }}
+          KEY: ${{ steps.list.outputs.key }}
+          BUILT: ${{ steps.built.outputs.cache-hit }}
+        run: |
+          echo "$HEADS"
+          { echo "heads=$HEADS"; echo "key=$KEY"
+            if [ "$BUILT" = true ]; then echo "build=false"; else echo "build=true"; fi; } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: port
+      - name: Install packages
+        run: |
+          apt-get update -q
+          apt-get install -yq --no-install-recommends ca-certificates git zip $(cat port/ci/packages.txt)
+      - name: Get the sources
+        env:
+          HEADS: ${{ needs.check.outputs.heads }}
+        run: |
+          for source in $HEADS; do
+            git init -q "sources/${source%%=*}"
+            cd "sources/${source%%=*}"
+            git fetch -q --depth=1 "https://github.com/Polarrrris/${source%%=*}.git" "${source#*=}"
+            git checkout -q FETCH_HEAD
+            cd ../..
+          done
+      - name: Build
+        run: |
+          mkdir out
+          port/ci/build.sh sources out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: port
+          path: out/${{ inputs.zip }}
+          if-no-files-found: error
+
+  release:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Polarrrris/PortMaster-Ports
+          path: tools
+      - uses: actions/download-artifact@v4
+        with:
+          name: port
+          path: out
+      - env:
+          HEADS: ${{ needs.check.outputs.heads }}
+          ZIP: ${{ inputs.zip }}
+        run: python3 tools/tools/prerelease.py "out/$ZIP" $HEADS
+      - run: date > built
+      - uses: actions/cache/save@v4
+        with:
+          path: built
+          key: ${{ needs.check.outputs.key }}

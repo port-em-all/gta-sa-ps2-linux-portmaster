@@ -1,0 +1,28 @@
+name: publish port
+
+# Makes a full release of a port's test version ("nightly"), the same file. Called by the ports' own publish.yml, which is
+# started by hand.
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency: build-port
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Polarrrris/PortMaster-Ports
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: python3 tools/publish.py "$VERSION"

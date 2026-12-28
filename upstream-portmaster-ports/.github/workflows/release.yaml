@@ -1,0 +1,31 @@
+name: release
+
+# A new release of this source when a port has one, or when the list here changes.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tag
+        run: echo "tag=$(date -u +%Y-%m-%d_%H%M)" >> "$GITHUB_OUTPUT"
+      - id: build
+        run: python3 tools/build.py "${{ steps.tag.outputs.tag }}" out
+      - if: steps.build.outputs.changed == 'true'
+        run: |
+          gh release create "${{ steps.tag.outputs.tag }}" out/ports.json out/images.zip 010_polarrrris.source.json \
+            --title "${{ steps.tag.outputs.tag }}" --notes "The list of ports. To install it, see the README."

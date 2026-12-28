@@ -1,0 +1,45 @@
+# Game data and disc images are never committed (only the player's own dump is used locally)
+*.chd
+*.iso
+*.cso
+*.bin
+*.7z
+*.zip
+!dist/*.zip
+ps2data/
+unfinished/
+userfiles/
+userfiles-ps2/
+
+# Local runtime files
+log.txt
+import.txt
+sa.ini
+crash-*.txt
+hang-*.txt
+port/gtasa/ps2data/
+port/gtasa/unfinished/
+port/gtasa/userfiles/
+port/gtasa/userfiles-ps2/
+port/gtasa/log.txt
+port/gtasa/import.txt
+port/gtasa/sa.chd
+port/gtasa/sa.ini
+pc/ps2data/
+pc/unfinished/
+pc/userfiles/
+pc/userfiles-ps2/
+pc/log.txt
+pc/import.txt
+pc/sa.chd
+pc/sa.ini
+
+# Build trees and unpacked package staging
+build-a64/
+build-x86_64/
+build-asan/
+dist/gtasa-pc-x86_64/
+*.raw
+*.ppm
+._*
+.DS_Store

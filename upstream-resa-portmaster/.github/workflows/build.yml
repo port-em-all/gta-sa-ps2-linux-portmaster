@@ -1,0 +1,21 @@
+name: build
+
+# Renews the test version (the pre-release "nightly") when the sources have something new, or this repository has. It takes
+# no version number. To give it to everyone, play it, then run "publish" (publish.yml).
+on:
+  push:
+    branches: [main]
+    paths: ["port/**", "ci/**", "pack.sh", ".github/workflows/**"]
+  schedule:
+    - cron: "43 14 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  port:
+    uses: Polarrrris/PortMaster-Ports/.github/workflows/build-port.yml@main
+    with:
+      sources: reSA librw-vulkan PortMaster-Ports
+      zip: gtasa.zip

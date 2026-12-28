@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<gameList>
+  <game>
+    <path>./Grand Theft Auto San Andreas.sh</path>
+    <name>Grand Theft Auto: San Andreas</name>
+    <desc>Five years ago, Carl Johnson escaped from the pressures of life in Los Santos, San Andreas, a city tearing itself apart with gang trouble, drugs and corruption. Now, it's the early 90s. His mother has been murdered, his family has fallen apart and his childhood friends are all heading towards disaster. On his return to the neighborhood, CJ sets out across the entire state of San Andreas to save his family and take control of the streets.</desc>
+    <image>./gtasa/screenshot.jpg</image>
+    <releasedate>20050607T000000</releasedate>
+    <developer>Rockstar North</developer>
+    <publisher>Rockstar Games</publisher>
+    <genre>Action</genre>
+  </game>
+</gameList>
