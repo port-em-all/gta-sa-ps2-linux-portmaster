@@ -53,7 +53,9 @@ void BuildPixelSource(unsigned int flags)
         if (!(flags & (SHADERFLAG_ENVMAP | SHADERFLAG_REFLECTION)))
             PXL("uniform sampler2D EnvMap;");
         PXL("varying mediump vec3 Out_PCEnv;");
+        PXL("varying lowp float Out_PCMask;");
         PXL("uniform lowp vec4 PCEnvCombine;");
+        PXL("uniform mediump vec2 PCTexSize;");
     }
     if (flags & SHADERFLAG_PCSPECULAR)
         PXL("varying lowp vec3 Out_PCSpec;");
@@ -136,7 +138,15 @@ void BuildPixelSource(unsigned int flags)
             ((flags & SHADERFLAG_VERTEXCOLOR) || (flags & SHADERFLAG_LIGHTING)) ? "Out_Color" : "vec4(1.0)";
         const char *base = (flags & SHADERFLAG_TEXTURE) ? "diffuseColor" : "vec4(1.0)";
         PXL("lowp vec4 pcEnv = texture2D(EnvMap, Out_PCEnv.xy / Out_PCEnv.z);");
-        PXL("if (PCEnvCombine.w < 0.5) ");
+        // PS2 Graphics' car pass (op 9): the map sampled nearest, times the grey, added (alpha 0); fog as Vulkan's
+        PXL("if (PCEnvCombine.w > 8.5) {");
+        PXL("vec2 pcAt = floor((Out_PCEnv.xy / Out_PCEnv.z) * PCTexSize);");
+        PXL("pcAt = pcAt - PCTexSize * floor(pcAt / PCTexSize);");
+        PXL("pcEnv = texture2D(EnvMap, (pcAt + 0.5) / PCTexSize);");
+        PXL("fcolor = vec4(pcEnv.xyz * PCEnvCombine.x * Out_PCMask%s, 0.0);",
+            (flags & SHADERFLAG_FOG) ? " * (1.0 - clamp(Out_FogAmt, 0.0, 1.0))" : "");
+        PXL("}");
+        PXL("else if (PCEnvCombine.w < 0.5) ");
         PXL("fcolor.xyz = clamp(mix(fcolor.xyz, pcEnv.xyz, PCEnvCombine.z) + pcEnv.xyz * (PCEnvCombine.x + "
             "PCEnvCombine.y * %s.xyz), 0.0, 1.0);",
             diffuse);
@@ -265,13 +275,16 @@ void BuildVertexSource(unsigned int flags)
         VTX("uniform vec4 PCEnvU;");
         VTX("uniform vec4 PCEnvV;");
         VTX("uniform vec4 PCEnvW;");
+        VTX("uniform lowp vec4 PCEnvCombine;");
         VTX("varying mediump vec3 Out_PCEnv;");
+        VTX("varying lowp float Out_PCMask;");
         if (flags & SHADERFLAG_PCENVMAP2)
             VTX("attribute vec2 TexCoord1;");
     }
+    if (flags & (SHADERFLAG_PCENVMAPS | SHADERFLAG_PCSPECULAR))
+        VTX("uniform vec3 PCSpecDirection;");
     if (flags & SHADERFLAG_PCSPECULAR)
     {
-        VTX("uniform vec3 PCSpecDirection;");
         VTX("uniform vec3 PCSpecColor;");
         VTX("uniform vec3 PCSpecLight;");
         VTX("varying lowp vec3 Out_PCSpec;");
@@ -339,11 +352,29 @@ void BuildVertexSource(unsigned int flags)
         // second texture coordinates as (u, v, 1), through the transform's rows
         if (flags & SHADERFLAG_PCENVMAPS)
         {
+            // PS2 Graphics' car pass (PCEnvCombine.w = 9): the camera-space normal (reflected about the light when
+            // PCEnvCombine.y is 1) through the rows u and v, plus the second texture coordinates times w's x and y,
+            // as the Vulkan fork's mesh.vert; the map alone is added. Otherwise PC's own env map form.
+            VTX("Out_PCMask = 1.0;")
+            VTX("if (PCEnvCombine.w > 8.5) {")
+            VTX("vec3 pcWay = (ViewMatrix * vec4(WorldNormal, 0.0)).xyz * vec3(1.0, 1.0, -1.0);")
+            VTX("if (PCEnvCombine.y > 0.5) {")
+            VTX("vec3 pcLight = (ViewMatrix * vec4(PCSpecDirection, 0.0)).xyz * vec3(1.0, 1.0, -1.0);")
+            VTX("pcWay = pcLight - 2.0 * dot(pcWay, pcLight) * pcWay;")
+            VTX("if (pcWay.z >= 0.0) Out_PCMask = 0.0;")
+            VTX("}")
+            if (flags & SHADERFLAG_PCENVMAP2)
+                VTX("Out_PCEnv = vec3(dot(vec4(pcWay, 1.0), PCEnvU) + TexCoord1.x * PCEnvW.x, "
+                    "dot(vec4(pcWay, 1.0), PCEnvV) + TexCoord1.y * PCEnvW.y, 1.0);")
+            else
+                VTX("Out_PCEnv = vec3(dot(vec4(pcWay, 1.0), PCEnvU), dot(vec4(pcWay, 1.0), PCEnvV), 1.0);")
+            VTX("} else {")
             if (flags & SHADERFLAG_PCENVMAP2)
                 VTX("vec4 pcEnvIn = vec4(TexCoord1, 1.0, 1.0);")
             else
                 VTX("vec4 pcEnvIn = vec4((ViewMatrix * vec4(WorldNormal, 0.0)).xyz * vec3(1.0, 1.0, -1.0), 1.0);")
-            VTX("Out_PCEnv = vec3(dot(pcEnvIn, PCEnvU), dot(pcEnvIn, PCEnvV), dot(pcEnvIn, PCEnvW));");
+            VTX("Out_PCEnv = vec3(dot(pcEnvIn, PCEnvU), dot(pcEnvIn, PCEnvV), dot(pcEnvIn, PCEnvW));")
+            VTX("}")
         }
 
         // PC: D3D9's specular from one directional light with a viewer at infinity (D3DRS_LOCALVIEWER FALSE): the half

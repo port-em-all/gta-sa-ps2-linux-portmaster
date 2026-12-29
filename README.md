@@ -82,6 +82,13 @@ port does not touch them:
 - **Pad layout fix:** the launcher remaps PocketOS's default `a:b1,b:b0,x:b2,y:b3` line to the positional
   mapping `a:b0,b:b1,x:b3,y:b2`; the runner log shows it, so physical A = Cross, B = Circle, X = Square,
   Y = Triangle (without it A was Circle, B Cross, X Triangle, Y Square).
+- **PS2 car passes on GL ES 2:** the console's environment-map and specular passes over car paint are drawn by
+  RWMBR now (`renderer/glue/rwmbr_custompipes.cpp`'s `PortPipeDrawConsolePass`, the `PCPIPES` stage-1 shader
+  op `EMU_PCSTAGE_CONSOLEPASS` in `RWMBR/SDK/gl2toes2/ImplPCPipes.cpp` and `RWMBR/SDK/rq/es2/RQES2ShaderBuilder.cpp`,
+  called from `CustomCarEnvMapPipeline.cpp`'s `Ps2RenderPasses` when `CPs2Picture::UsePs2CarEffects()` is on with
+  `PS2ColourTone=1`). Checked in the Linux x86_64 build under Xvfb/llvmpipe: an Infernus at Grove Street draws
+  `vehicleenvmap128` and `vehiclespecdot64` passes and the paint shows them; with `PS2ColourTone=0` the PC car
+  pipeline is used instead.
 - Sound: OpenAL Soft 1.22 opens ALSA `default`, 48 kHz stereo; a wave-writer capture showed the game mixes
   audio (menu/cutscene ≈ -23 dB RMS, quiet on-foot ambience ≈ -54 dB). PocketOS now handles the mute/level
   keys itself, including its own bar and persistence.
@@ -96,9 +103,11 @@ the PS2 disc import (`ps2import`), the PS2 colour tone and the PortMaster packag
 This port builds the same source with the **OpenGL ES 2 renderer** (`-DGTASA_PORT_VULKAN=off
 -DGTASA_PORT_RENDERER=gles2`, no `librw-vulkan`) and adds/removes what the target needed:
 
-1. **`port/linux/renderer/pipes/Ps2ConsolePassNull.cpp`** — no-op for the librw-vulkan car console passes the
-   game's car pipeline calls, so the GL ES 2 build links. Full PS2 Graphics GS passes stay Vulkan-only;
-   `PS2ColourTone`/glow/coronas/haze/light work on GL ES 2.
+1. **OpenGL ES 2 car console passes** — `PortPipeDrawConsolePass` in
+   `port/linux/renderer/glue/rwmbr_custompipes.cpp` (with the console stage op in the RWMBR GL ES 2 shader
+   builder and `ImplPCPipes.cpp`, item 8), replacing the earlier no-op stub (`Ps2ConsolePassNull.cpp`, removed).
+   Full PS2 Graphics GS scene passes stay Vulkan-only; `PS2ColourTone`/glow/coronas/haze/light and the PS2
+   car passes work on GL ES 2.
 2. **`port/linux/tools/ps2import.cpp`** — PS2 4/8-bit paletted textures are expanded to 32-bit BGRA when
    writing PC TXDs, and the `fonts()` fix-up works on 32-bit font textures (RWMBR's GL ES 2 reader reads no
    D3DFMT_P8; upstream's paletted output crashed the GL ES 2 build on `fonts.txd`).
@@ -121,6 +130,13 @@ This port builds the same source with the **OpenGL ES 2 renderer** (`-DGTASA_POR
    chain to 1x1 and the console textures keep only their first few levels (5 for 128x256, down to 8x16, which
    samples black as an incomplete chain), it uploads the base level only and skips the rest unless the chain
    is complete.
+8. **PS2 car passes on GL ES 2** — `PortPipeDrawConsolePass` in `port/linux/renderer/glue/rwmbr_custompipes.cpp`
+   (with a new console-pass stage op in `RWMBR/SDK/gl2toes2/ImplPCPipes.cpp`, `emuinternal.h`, `RQShader.h`,
+   `rq/es2/RQES2Shader.cpp` and `RQES2ShaderBuilder.cpp`, and `CPs2Picture::UsePs2CarEffects()` in
+   `src/Game/Renderer/Ps2Picture.h` / `port/linux/renderer/pipes/CustomCarEnvMapPipeline.cpp`): the console's
+   environment-map and specular passes over vehicle paint work on the GL ES 2 renderer when PS2 Colour Tone is
+   on (the default with PS2 disc files), without Vulkan. The rest of the PS2 Graphics GS scene passes remain
+   Vulkan-only.
 
 Build: `build/Dockerfile` + `scripts/build.sh` — arm64 Debian 12 (glibc 2.36, binary needs ≤ 2.34), clang 14 +
 lld, OpenAL Soft 1.23.1 built in the image, SDL2/OpenAL from the system, libogg/libvorbis bundled, no FFmpeg
@@ -142,11 +158,13 @@ the bundled `libs/libvorbis*`/`libogg`.
 
 - **In this build (from the PS2 disc):** PS2 map, models, textures, scripts, paths, animations, text/menus,
   HUD, fonts, PS2 menu style and pad prompts; PS2 **time-cycle colour tone** (orange sky, sunsets), **glow**,
-  **coronas**, **haze/view distances**, console lighting; PS2 sound effects and radio (PS2 ADPCM).
+  **coronas**, **haze/view distances**, console lighting; **PS2 car passes** — the console's environment-map and
+  specular-highlight passes over vehicle paint (on with `PS2ColourTone=1`, the default with the PS2 disc's
+  files; the PC car pipeline is used when `PS2ColourTone=0`); PS2 sound effects and radio (PS2 ADPCM).
 - **Missing (Vulkan `librw` only):** the **PS2 Graphics** page's GS scene passes — 640x448 scene rendering,
-  TV softening, 16-bit dithered frame buffer, PS2 alpha-test depth behaviour, console car env-map/specular
-  passes, exact console draw distance handling, GS colour-filter/heat-haze scene passes (`PS2Graphics=1` is
-  not set; `PS2ColourTone=1` is). Also not built: intro movies (MPEG/FFmpeg) and user-track playback.
+  TV softening, 16-bit dithered frame buffer, PS2 alpha-test depth behaviour, exact console draw distance
+  handling, GS colour-filter/heat-haze scene passes (`PS2Graphics=1` is not set; `PS2ColourTone=1` is). Also
+  not built: intro movies (MPEG/FFmpeg) and user-track playback.
 
 Known limitations / notes:
 

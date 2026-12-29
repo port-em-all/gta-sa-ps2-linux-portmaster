@@ -71,8 +71,14 @@ enum EmuPCStageOp
     EMU_PCSTAGE_BLENDTEXTUREALPHA,  // stage 0 the texture alone, D3DTOP_BLENDTEXTUREALPHA, then times the diffuse
     EMU_PCSTAGE_MODULATEPASS,  // a blended pass's texture: the map times the diffuse colour, alpha too
     EMU_PCSTAGE_BUMPMAP,  // dwBumpMapPixelShader: (t0 * (1 - t0.a) + t1 * t1.a) * the diffuse colour
+    EMU_PCSTAGE_CONSOLEPASS,  // PS2 Graphics' car pass: nearest map times the grey (128 = 1), added (see vk's op 9)
 };
 void emu_PCSetStageOp(int op);
+// PS2 Graphics' car pass (env map and specular light, PortPipeDrawConsolePass in renderer/glue):
+// from the camera-space normal (reflected about lightDirection when lightFlag is set) through the rows u and v,
+// plus the second texture coordinates times w's x and y; the map sampled nearest, times grey (128 = 1), added.
+void emu_PCSetConsolePass(void *texture, const float *u, const float *v, const float *w, float grey, float lightFlag,
+                          const float *lightDirection);
 // PC: one more attribute of a stored array (emu_ArraysStore's), at its vertices' stride
 void emu_ArraysStoredAttrib(u_native arrayRef, GLuint attributeIndex, GLint numComponents, GLenum type,
                             GLboolean normalize, GLsizei offset);

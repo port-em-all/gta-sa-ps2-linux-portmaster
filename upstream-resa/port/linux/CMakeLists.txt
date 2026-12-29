@@ -508,10 +508,8 @@ if(GL_BACKEND_FOUND OR METAL_FOUND)
   # (renderer/pipes/, through renderer/glue/custompipes.h): game code, with the game's flags
   set(RENDER_SOURCE stubs/render_null.cpp renderer/pipes/CustomBuildingDNPipeline.cpp
       renderer/pipes/CustomBuildingPipeline.cpp renderer/pipes/CustomCarEnvMapPipeline.cpp)
-  if(NOT use_rwvk)
-    # GL ES 2 build: the PS2 console passes are the Vulkan fork's; no-ops here
-    list(APPEND RENDER_SOURCE renderer/pipes/Ps2ConsolePassNull.cpp)
-  endif()
+  # PS2 Graphics' car passes (PortPipeDrawConsolePass) are in renderer/glue/rwmbr_custompipes.cpp for the GL ES 2
+  # build, and in renderer/custom_pipes.cpp for the Vulkan one.
   set_property(SOURCE stubs/render_null.cpp APPEND PROPERTY COMPILE_DEFINITIONS GTASA_PORT_GLES2)
   set(RENDERER_OBJECTS $<TARGET_OBJECTS:gtasa_renderer>)
   if(NOT mesh_sources)

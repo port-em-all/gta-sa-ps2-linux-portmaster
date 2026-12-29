@@ -20,6 +20,7 @@ float envU[4] = {1.0f, 0.0f, 0.0f, 0.0f};
 float envV[4] = {0.0f, 1.0f, 0.0f, 0.0f};
 float envW[4] = {0.0f, 0.0f, 0.0f, 1.0f};
 float envCombine[4];  // x, y, z: the sum's weights; w: the stage's op (EmuPCStageOp)
+float envSize[2] = {1.0f, 1.0f};  // the env map's size, for the console pass's nearest lookup
 
 float specDirection[3] = {0.0f, 0.0f, 1.0f};
 float specColor[3];
@@ -47,11 +48,47 @@ void emu_PCSetEnvMap(void *texture, GLboolean fromTexCoord1, const float *u, con
     envCombine[1] = diffuseWeight;
     envCombine[2] = blend;
     envCombine[3] = (float)EMU_PCSTAGE_ENVMAP;
+    envSize[0] = (float)tex->GetWidth();
+    envSize[1] = (float)tex->GetHeight();
 }
 
 void emu_PCSetStageOp(int op)
 {
     envCombine[3] = (float)op;
+}
+
+// PS2 Graphics' car pass (renderer/glue/rwmbr_custompipes.cpp's PortPipeDrawConsolePass): the map alone, sampled
+// nearest, times the grey (128 is 1) and added. The vertex shader reads the camera-space normal through the rows u
+// and v (plus the second texture coordinates times w's x and y), reflected about lightDirection when lightFlag is 1.
+void emu_PCSetConsolePass(void *texture, const float *u, const float *v, const float *w, float grey, float lightFlag,
+                          const float *lightDirection)
+{
+    curShaderStateFlags &= ~SHADERFLAG_PCENVMAPS;
+    // both: the normal is always the input, the second texture coordinates are declared (their w scale is 0 when
+    // the pass has none, as the first env map and the specular pass)
+    curShaderStateFlags |= SHADERFLAG_PCENVMAP | SHADERFLAG_PCENVMAP2;
+
+    RQTexture *tex = (RQTexture *)texture;
+    tex->Select(1);
+    tex->SetWrap(WM_Repeat, WM_Repeat);
+
+    for (int i = 0; i < 4; i++)
+    {
+        envU[i] = u[i];
+        envV[i] = v[i];
+        envW[i] = w[i];
+    }
+    envCombine[0] = grey;
+    envCombine[1] = lightFlag;
+    envCombine[2] = 0.0f;
+    envCombine[3] = (float)EMU_PCSTAGE_CONSOLEPASS;
+    envSize[0] = (float)tex->GetWidth();
+    envSize[1] = (float)tex->GetHeight();
+    if (lightDirection)
+    {
+        for (int i = 0; i < 3; i++)
+            specDirection[i] = lightDirection[i];
+    }
 }
 
 void emu_PCResetEnvMap()
@@ -87,11 +124,15 @@ void emu_PCApplyShaderConstants(RQShader *shader, unsigned int programFlags)
         shader->SetVectorConstant(SCV_PCEnvV, envV, 4);
         shader->SetVectorConstant(SCV_PCEnvW, envW, 4);
         shader->SetVectorConstant(SCV_PCEnvCombine, envCombine, 4);
+        shader->SetVectorConstant(SCV_PCTexSize, envSize, 2);
     }
+
+    // the console pass's light direction is in the same uniform as the specular light's, so set it for both
+    if (programFlags & (SHADERFLAG_PCENVMAPS | SHADERFLAG_PCSPECULAR))
+        shader->SetVectorConstant(SCV_PCSpecDirection, specDirection, 3);
 
     if (programFlags & SHADERFLAG_PCSPECULAR)
     {
-        shader->SetVectorConstant(SCV_PCSpecDirection, specDirection, 3);
         shader->SetVectorConstant(SCV_PCSpecColor, specColor, 3);
         shader->SetVectorConstant(SCV_PCSpecLight, specLight, 3);
     }

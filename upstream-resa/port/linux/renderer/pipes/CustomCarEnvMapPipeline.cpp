@@ -342,8 +342,9 @@ void CCustomCarEnvMapPipeline::CustomPipeRenderCB(RwResEntry *repEntry, void *ob
         if (bScorched)
             bSpecMap = false;
 
-        // The console draws the paint, and then its own passes
-        const bool bConsole = CPs2Picture::IsDrawing();
+        // The console draws the paint, and then its own passes (with PS2 Colour Tone on the GL ES 2 renderer, or
+        // within PS2 Graphics on the Vulkan one)
+        const bool bConsole = CPs2Picture::IsDrawing() || CPs2Picture::UsePs2CarEffects();
         const bool bConsoleEnvMap1 = bConsole && bEnvMap1, bConsoleEnvMap2 = bConsole && bEnvMap2;
         const bool bConsoleSpecMap = bConsole && bSpecMap && !bNoExtraPasses;
         if (bConsole)

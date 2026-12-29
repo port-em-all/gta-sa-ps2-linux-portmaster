@@ -63,8 +63,9 @@ backlight itself.
 - **OpenGL ES 2.0 renderer** (RWMBR, as on the Android release of the game), chosen at start-up with
   `GTASA_RENDERER=gles2`. The Vulkan renderer is not linked in.
 - With the PS2 disc's files, `PS2ColourTone=1` is set in `sa.ini`: the console's time-cycle colours, glow and
-  light (the orange sky). The full PS2 Graphics page (the console's own GS scene passes) is a Vulkan-renderer
-  feature and stays off on this renderer.
+  light (the orange sky), and the console's own environment-map and specular passes over car paint (drawn by
+  `PortPipeDrawConsolePass`, the GL ES 2 renderer's implementation of `Ps2RenderPasses`). The full PS2 Graphics
+  page (the console's own GS scene passes) is a Vulkan-renderer feature and stays off on this renderer.
 - `ps2import` expands the console's paletted textures to 32-bit, which the GL ES 2 renderer reads (it reads
   no D3DFMT_P8 textures; upstream's paletted output crashed the GL ES 2 build on `fonts.txd`).
 - RWMBR's D3D9 texture reader (`texcreate.cpp`) handles the PS2 import's mipmapped TXDs. Its loop used to run

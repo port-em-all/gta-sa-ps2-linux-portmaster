@@ -84,6 +84,7 @@ enum RQShaderVectorConstantID
     SCV_PCEnvV,
     SCV_PCEnvW,
     SCV_PCEnvCombine,
+    SCV_PCTexSize,
     SCV_PCSpecDirection,
     SCV_PCSpecColor,
     SCV_PCSpecLight,

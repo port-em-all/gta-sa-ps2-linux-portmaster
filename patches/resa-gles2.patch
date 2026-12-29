@@ -1,19 +1,17 @@
 diff --git a/port/linux/CMakeLists.txt b/port/linux/CMakeLists.txt
-index f565f2a..4442260 100644
+index f565f2a..c822ede 100644
 --- a/port/linux/CMakeLists.txt
 +++ b/port/linux/CMakeLists.txt
-@@ -508,6 +508,10 @@ if(GL_BACKEND_FOUND OR METAL_FOUND)
+@@ -508,6 +508,8 @@ if(GL_BACKEND_FOUND OR METAL_FOUND)
    # (renderer/pipes/, through renderer/glue/custompipes.h): game code, with the game's flags
    set(RENDER_SOURCE stubs/render_null.cpp renderer/pipes/CustomBuildingDNPipeline.cpp
        renderer/pipes/CustomBuildingPipeline.cpp renderer/pipes/CustomCarEnvMapPipeline.cpp)
-+  if(NOT use_rwvk)
-+    # GL ES 2 build: the PS2 console passes are the Vulkan fork's; no-ops here
-+    list(APPEND RENDER_SOURCE renderer/pipes/Ps2ConsolePassNull.cpp)
-+  endif()
++  # PS2 Graphics' car passes (PortPipeDrawConsolePass) are in renderer/glue/rwmbr_custompipes.cpp for the GL ES 2
++  # build, and in renderer/custom_pipes.cpp for the Vulkan one.
    set_property(SOURCE stubs/render_null.cpp APPEND PROPERTY COMPILE_DEFINITIONS GTASA_PORT_GLES2)
    set(RENDERER_OBJECTS $<TARGET_OBJECTS:gtasa_renderer>)
    if(NOT mesh_sources)
-@@ -555,7 +559,7 @@ endif()
+@@ -555,7 +557,7 @@ endif()
  
  # the ones that read the game's headers get its flags (the precompiled header's text, /J)
  set(PLATFORM_GAME_SOURCES platform/osw_linux.cpp platform/cdstream_linux.cpp platform/aliases.cpp ${WINDOW_SOURCE}
@@ -921,23 +919,298 @@ index 1e8edff..6cfede3 100644
  
              rasExt->tex->SetMipMode(levels == 1 ? MM_None : MM_LinearLinear);
  
-diff --git a/port/linux/renderer/pipes/Ps2ConsolePassNull.cpp b/port/linux/renderer/pipes/Ps2ConsolePassNull.cpp
-new file mode 100644
-index 0000000..5b48e87
---- /dev/null
-+++ b/port/linux/renderer/pipes/Ps2ConsolePassNull.cpp
-@@ -0,0 +1,11 @@
-+// GL ES 2 build (no librw-vulkan): the PlayStation 2's own passes over car meshes
-+// (PS2 Graphics' env map and specular passes, PortPipeDrawConsolePass in
-+// renderer/custom_pipes.cpp) exist only in the Vulkan fork's renderer. The
-+// game's car pipeline still calls them; here they draw nothing, as PS2 Graphics'
-+// scene passes are off on this renderer (PS2 Colour Tone and glow work on it).
-+#include "../glue/custompipes.h"
-+
-+void PortPipeDrawConsolePass(RwResEntry *, RwInt32, RwTexture *, RwInt32, const RwReal *, const RwReal *, RwReal, RwReal,
-+                             const RwV3d *)
+diff --git a/port/linux/renderer/RWMBR/SDK/gl2toes2/ImplPCPipes.cpp b/port/linux/renderer/RWMBR/SDK/gl2toes2/ImplPCPipes.cpp
+index d1f1e7f..fd2ec04 100644
+--- a/port/linux/renderer/RWMBR/SDK/gl2toes2/ImplPCPipes.cpp
++++ b/port/linux/renderer/RWMBR/SDK/gl2toes2/ImplPCPipes.cpp
+@@ -20,6 +20,7 @@ float envU[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+ float envV[4] = {0.0f, 1.0f, 0.0f, 0.0f};
+ float envW[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+ float envCombine[4];  // x, y, z: the sum's weights; w: the stage's op (EmuPCStageOp)
++float envSize[2] = {1.0f, 1.0f};  // the env map's size, for the console pass's nearest lookup
+ 
+ float specDirection[3] = {0.0f, 0.0f, 1.0f};
+ float specColor[3];
+@@ -47,6 +48,8 @@ void emu_PCSetEnvMap(void *texture, GLboolean fromTexCoord1, const float *u, con
+     envCombine[1] = diffuseWeight;
+     envCombine[2] = blend;
+     envCombine[3] = (float)EMU_PCSTAGE_ENVMAP;
++    envSize[0] = (float)tex->GetWidth();
++    envSize[1] = (float)tex->GetHeight();
+ }
+ 
+ void emu_PCSetStageOp(int op)
+@@ -54,6 +57,40 @@ void emu_PCSetStageOp(int op)
+     envCombine[3] = (float)op;
+ }
+ 
++// PS2 Graphics' car pass (renderer/glue/rwmbr_custompipes.cpp's PortPipeDrawConsolePass): the map alone, sampled
++// nearest, times the grey (128 is 1) and added. The vertex shader reads the camera-space normal through the rows u
++// and v (plus the second texture coordinates times w's x and y), reflected about lightDirection when lightFlag is 1.
++void emu_PCSetConsolePass(void *texture, const float *u, const float *v, const float *w, float grey, float lightFlag,
++                          const float *lightDirection)
 +{
++    curShaderStateFlags &= ~SHADERFLAG_PCENVMAPS;
++    // both: the normal is always the input, the second texture coordinates are declared (their w scale is 0 when
++    // the pass has none, as the first env map and the specular pass)
++    curShaderStateFlags |= SHADERFLAG_PCENVMAP | SHADERFLAG_PCENVMAP2;
++
++    RQTexture *tex = (RQTexture *)texture;
++    tex->Select(1);
++    tex->SetWrap(WM_Repeat, WM_Repeat);
++
++    for (int i = 0; i < 4; i++)
++    {
++        envU[i] = u[i];
++        envV[i] = v[i];
++        envW[i] = w[i];
++    }
++    envCombine[0] = grey;
++    envCombine[1] = lightFlag;
++    envCombine[2] = 0.0f;
++    envCombine[3] = (float)EMU_PCSTAGE_CONSOLEPASS;
++    envSize[0] = (float)tex->GetWidth();
++    envSize[1] = (float)tex->GetHeight();
++    if (lightDirection)
++    {
++        for (int i = 0; i < 3; i++)
++            specDirection[i] = lightDirection[i];
++    }
 +}
++
+ void emu_PCResetEnvMap()
+ {
+     curShaderStateFlags &= ~SHADERFLAG_PCENVMAPS;
+@@ -87,11 +124,15 @@ void emu_PCApplyShaderConstants(RQShader *shader, unsigned int programFlags)
+         shader->SetVectorConstant(SCV_PCEnvV, envV, 4);
+         shader->SetVectorConstant(SCV_PCEnvW, envW, 4);
+         shader->SetVectorConstant(SCV_PCEnvCombine, envCombine, 4);
++        shader->SetVectorConstant(SCV_PCTexSize, envSize, 2);
+     }
+ 
++    // the console pass's light direction is in the same uniform as the specular light's, so set it for both
++    if (programFlags & (SHADERFLAG_PCENVMAPS | SHADERFLAG_PCSPECULAR))
++        shader->SetVectorConstant(SCV_PCSpecDirection, specDirection, 3);
++
+     if (programFlags & SHADERFLAG_PCSPECULAR)
+     {
+-        shader->SetVectorConstant(SCV_PCSpecDirection, specDirection, 3);
+         shader->SetVectorConstant(SCV_PCSpecColor, specColor, 3);
+         shader->SetVectorConstant(SCV_PCSpecLight, specLight, 3);
+     }
+diff --git a/port/linux/renderer/RWMBR/SDK/gl2toes2/emuinternal.h b/port/linux/renderer/RWMBR/SDK/gl2toes2/emuinternal.h
+index e11e06b..7d28bbb 100644
+--- a/port/linux/renderer/RWMBR/SDK/gl2toes2/emuinternal.h
++++ b/port/linux/renderer/RWMBR/SDK/gl2toes2/emuinternal.h
+@@ -71,8 +71,14 @@ enum EmuPCStageOp
+     EMU_PCSTAGE_BLENDTEXTUREALPHA,  // stage 0 the texture alone, D3DTOP_BLENDTEXTUREALPHA, then times the diffuse
+     EMU_PCSTAGE_MODULATEPASS,  // a blended pass's texture: the map times the diffuse colour, alpha too
+     EMU_PCSTAGE_BUMPMAP,  // dwBumpMapPixelShader: (t0 * (1 - t0.a) + t1 * t1.a) * the diffuse colour
++    EMU_PCSTAGE_CONSOLEPASS,  // PS2 Graphics' car pass: nearest map times the grey (128 = 1), added (see vk's op 9)
+ };
+ void emu_PCSetStageOp(int op);
++// PS2 Graphics' car pass (env map and specular light, PortPipeDrawConsolePass in renderer/glue):
++// from the camera-space normal (reflected about lightDirection when lightFlag is set) through the rows u and v,
++// plus the second texture coordinates times w's x and y; the map sampled nearest, times grey (128 = 1), added.
++void emu_PCSetConsolePass(void *texture, const float *u, const float *v, const float *w, float grey, float lightFlag,
++                          const float *lightDirection);
+ // PC: one more attribute of a stored array (emu_ArraysStore's), at its vertices' stride
+ void emu_ArraysStoredAttrib(u_native arrayRef, GLuint attributeIndex, GLint numComponents, GLenum type,
+                             GLboolean normalize, GLsizei offset);
+diff --git a/port/linux/renderer/RWMBR/SDK/rq/RQShader.h b/port/linux/renderer/RWMBR/SDK/rq/RQShader.h
+index a8b7813..6860c63 100644
+--- a/port/linux/renderer/RWMBR/SDK/rq/RQShader.h
++++ b/port/linux/renderer/RWMBR/SDK/rq/RQShader.h
+@@ -84,6 +84,7 @@ enum RQShaderVectorConstantID
+     SCV_PCEnvV,
+     SCV_PCEnvW,
+     SCV_PCEnvCombine,
++    SCV_PCTexSize,
+     SCV_PCSpecDirection,
+     SCV_PCSpecColor,
+     SCV_PCSpecLight,
+diff --git a/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Shader.cpp b/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Shader.cpp
+index 28e5f4b..d6e30c9 100644
+--- a/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Shader.cpp
++++ b/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2Shader.cpp
+@@ -279,6 +279,7 @@ void ES2Shader::InitializeAfterCompile()
+     vBindings[SCV_PCEnvV].Setup(fullProgram, "PCEnvV");
+     vBindings[SCV_PCEnvW].Setup(fullProgram, "PCEnvW");
+     vBindings[SCV_PCEnvCombine].Setup(fullProgram, "PCEnvCombine");
++    vBindings[SCV_PCTexSize].Setup(fullProgram, "PCTexSize");
+     vBindings[SCV_PCSpecDirection].Setup(fullProgram, "PCSpecDirection");
+     vBindings[SCV_PCSpecColor].Setup(fullProgram, "PCSpecColor");
+     vBindings[SCV_PCSpecLight].Setup(fullProgram, "PCSpecLight");
+diff --git a/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2ShaderBuilder.cpp b/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2ShaderBuilder.cpp
+index 91ce42d..6407bc8 100644
+--- a/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2ShaderBuilder.cpp
++++ b/port/linux/renderer/RWMBR/SDK/rq/es2/RQES2ShaderBuilder.cpp
+@@ -53,7 +53,9 @@ void BuildPixelSource(unsigned int flags)
+         if (!(flags & (SHADERFLAG_ENVMAP | SHADERFLAG_REFLECTION)))
+             PXL("uniform sampler2D EnvMap;");
+         PXL("varying mediump vec3 Out_PCEnv;");
++        PXL("varying lowp float Out_PCMask;");
+         PXL("uniform lowp vec4 PCEnvCombine;");
++        PXL("uniform mediump vec2 PCTexSize;");
+     }
+     if (flags & SHADERFLAG_PCSPECULAR)
+         PXL("varying lowp vec3 Out_PCSpec;");
+@@ -136,7 +138,15 @@ void BuildPixelSource(unsigned int flags)
+             ((flags & SHADERFLAG_VERTEXCOLOR) || (flags & SHADERFLAG_LIGHTING)) ? "Out_Color" : "vec4(1.0)";
+         const char *base = (flags & SHADERFLAG_TEXTURE) ? "diffuseColor" : "vec4(1.0)";
+         PXL("lowp vec4 pcEnv = texture2D(EnvMap, Out_PCEnv.xy / Out_PCEnv.z);");
+-        PXL("if (PCEnvCombine.w < 0.5) ");
++        // PS2 Graphics' car pass (op 9): the map sampled nearest, times the grey, added (alpha 0); fog as Vulkan's
++        PXL("if (PCEnvCombine.w > 8.5) {");
++        PXL("vec2 pcAt = floor((Out_PCEnv.xy / Out_PCEnv.z) * PCTexSize);");
++        PXL("pcAt = pcAt - PCTexSize * floor(pcAt / PCTexSize);");
++        PXL("pcEnv = texture2D(EnvMap, (pcAt + 0.5) / PCTexSize);");
++        PXL("fcolor = vec4(pcEnv.xyz * PCEnvCombine.x * Out_PCMask%s, 0.0);",
++            (flags & SHADERFLAG_FOG) ? " * (1.0 - clamp(Out_FogAmt, 0.0, 1.0))" : "");
++        PXL("}");
++        PXL("else if (PCEnvCombine.w < 0.5) ");
+         PXL("fcolor.xyz = clamp(mix(fcolor.xyz, pcEnv.xyz, PCEnvCombine.z) + pcEnv.xyz * (PCEnvCombine.x + "
+             "PCEnvCombine.y * %s.xyz), 0.0, 1.0);",
+             diffuse);
+@@ -265,13 +275,16 @@ void BuildVertexSource(unsigned int flags)
+         VTX("uniform vec4 PCEnvU;");
+         VTX("uniform vec4 PCEnvV;");
+         VTX("uniform vec4 PCEnvW;");
++        VTX("uniform lowp vec4 PCEnvCombine;");
+         VTX("varying mediump vec3 Out_PCEnv;");
++        VTX("varying lowp float Out_PCMask;");
+         if (flags & SHADERFLAG_PCENVMAP2)
+             VTX("attribute vec2 TexCoord1;");
+     }
++    if (flags & (SHADERFLAG_PCENVMAPS | SHADERFLAG_PCSPECULAR))
++        VTX("uniform vec3 PCSpecDirection;");
+     if (flags & SHADERFLAG_PCSPECULAR)
+     {
+-        VTX("uniform vec3 PCSpecDirection;");
+         VTX("uniform vec3 PCSpecColor;");
+         VTX("uniform vec3 PCSpecLight;");
+         VTX("varying lowp vec3 Out_PCSpec;");
+@@ -339,11 +352,29 @@ void BuildVertexSource(unsigned int flags)
+         // second texture coordinates as (u, v, 1), through the transform's rows
+         if (flags & SHADERFLAG_PCENVMAPS)
+         {
++            // PS2 Graphics' car pass (PCEnvCombine.w = 9): the camera-space normal (reflected about the light when
++            // PCEnvCombine.y is 1) through the rows u and v, plus the second texture coordinates times w's x and y,
++            // as the Vulkan fork's mesh.vert; the map alone is added. Otherwise PC's own env map form.
++            VTX("Out_PCMask = 1.0;")
++            VTX("if (PCEnvCombine.w > 8.5) {")
++            VTX("vec3 pcWay = (ViewMatrix * vec4(WorldNormal, 0.0)).xyz * vec3(1.0, 1.0, -1.0);")
++            VTX("if (PCEnvCombine.y > 0.5) {")
++            VTX("vec3 pcLight = (ViewMatrix * vec4(PCSpecDirection, 0.0)).xyz * vec3(1.0, 1.0, -1.0);")
++            VTX("pcWay = pcLight - 2.0 * dot(pcWay, pcLight) * pcWay;")
++            VTX("if (pcWay.z >= 0.0) Out_PCMask = 0.0;")
++            VTX("}")
++            if (flags & SHADERFLAG_PCENVMAP2)
++                VTX("Out_PCEnv = vec3(dot(vec4(pcWay, 1.0), PCEnvU) + TexCoord1.x * PCEnvW.x, "
++                    "dot(vec4(pcWay, 1.0), PCEnvV) + TexCoord1.y * PCEnvW.y, 1.0);")
++            else
++                VTX("Out_PCEnv = vec3(dot(vec4(pcWay, 1.0), PCEnvU), dot(vec4(pcWay, 1.0), PCEnvV), 1.0);")
++            VTX("} else {")
+             if (flags & SHADERFLAG_PCENVMAP2)
+                 VTX("vec4 pcEnvIn = vec4(TexCoord1, 1.0, 1.0);")
+             else
+                 VTX("vec4 pcEnvIn = vec4((ViewMatrix * vec4(WorldNormal, 0.0)).xyz * vec3(1.0, 1.0, -1.0), 1.0);")
+-            VTX("Out_PCEnv = vec3(dot(pcEnvIn, PCEnvU), dot(pcEnvIn, PCEnvV), dot(pcEnvIn, PCEnvW));");
++            VTX("Out_PCEnv = vec3(dot(pcEnvIn, PCEnvU), dot(pcEnvIn, PCEnvV), dot(pcEnvIn, PCEnvW));")
++            VTX("}")
+         }
+ 
+         // PC: D3D9's specular from one directional light with a viewer at infinity (D3DRS_LOCALVIEWER FALSE): the half
+diff --git a/port/linux/renderer/glue/rwmbr_custompipes.cpp b/port/linux/renderer/glue/rwmbr_custompipes.cpp
+index ad195cf..43be1b5 100644
+--- a/port/linux/renderer/glue/rwmbr_custompipes.cpp
++++ b/port/linux/renderer/glue/rwmbr_custompipes.cpp
+@@ -9,6 +9,7 @@
+ #include "../RWMBR/SDK/driver/mbr/baintogl.h"
+ #include "../RWMBR/SDK/driver/mbr/barstate.h"
+ #include "../RWMBR/SDK/gl2toes2/emuinternal.h"
++#include "../RWMBR/SDK/rq/RQTexture.h"
+ #include "../RWMBR/SDK/src/pipe/p2/p2stdcls.h"
+ #include "../RWMBR/SDK/world/pipe/p2/mbr/nodeOpenGLAtomicAllInOne.h"
+ #include "../RWMBR/SDK/world/pipe/p2/mbr/opengllights.h"
+@@ -208,3 +209,61 @@ void PortPipeResetSpecular()
+ {
+     emu_PCResetSpecular();
+ }
++
++// PS2 Graphics' own passes over a car mesh (the console's environment map and specular highlights; PS2_PASS
++// PortPipeDrawConsolePass in Vulkan's custom_pipes.cpp): the map on stage 1, sampled nearest, times grey (128 is 1)
++// and added to what is there, with no depth write, no alpha test and no lighting or material colour of its own.
++// The vertices go through the same transform as the mesh's draw above, so the pass meets the same depths.
++//
++// RWMBR's emulator draws it like the Vulkan fork's mesh shader does: the camera-space normal through the rows u and v
++// (plus the second texture coordinates times w's x and y), reflected about light when the specular pass passes one.
++void PortPipeDrawConsolePass(RwResEntry *repEntry, RwInt32 mesh, RwTexture *texture, RwInt32 grey, const RwReal *u,
++                             const RwReal *v, RwReal texCoords1ScaleU, RwReal texCoords1ScaleV, const RwV3d *light)
++{
++    RwRaster *raster = texture ? RwTextureGetRaster(texture) : NULL;
++    RQTexture *tex = raster ? RASTEREXTFROMRASTER(raster)->tex : NULL;
++    RxOpenGLMeshInstanceData *instance = repEntry ? GetMesh(repEntry, mesh) : NULL;
++    if (tex == NULL || grey <= 0 || instance == NULL || u == NULL || v == NULL)
++        return;
++
++    RwBool vertexAlpha, zWrite;
++    RwBlendFunction srcBlend, dstBlend;
++    RwAlphaTestFunction alphaTest;
++    RwRaster *oldTexture;
++
++    RwRenderStateGet(rwRENDERSTATEVERTEXALPHAENABLE, &vertexAlpha);
++    RwRenderStateGet(rwRENDERSTATESRCBLEND, &srcBlend);
++    RwRenderStateGet(rwRENDERSTATEDESTBLEND, &dstBlend);
++    RwRenderStateGet(rwRENDERSTATEZWRITEENABLE, &zWrite);
++    RwRenderStateGet(rwRENDERSTATEALPHATESTFUNCTION, &alphaTest);
++    RwRenderStateGet(rwRENDERSTATETEXTURERASTER, &oldTexture);
++
++    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, (void *)NULL);
++    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void *)rwBLENDONE);
++    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void *)rwBLENDONE);
++    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void *)FALSE);
++    RwRenderStateSet(rwRENDERSTATEALPHATESTFUNCTION, (void *)rwALPHATESTFUNCTIONALWAYS);
++    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)TRUE);
++
++    const RwBool lighting = _rwOpenGLLightingEnabled;
++    if (lighting)
++        _rwOpenGLLightsEnable(FALSE);
++
++    const float w[4] = {(float)texCoords1ScaleU, (float)texCoords1ScaleV, 0.0f, 0.0f};
++    const float lightDirection[3] = {light ? light->x : 0.0f, light ? light->y : 0.0f, light ? light->z : 0.0f};
++    emu_PCSetConsolePass(tex, u, v, w, grey / 128.0f, light ? 1.0f : 0.0f, light ? lightDirection : NULL);
++
++    instance->DrawStored();
++
++    emu_PCResetEnvMap();
++
++    if (lighting)
++        _rwOpenGLLightsEnable(TRUE);
++
++    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)vertexAlpha);
++    RwRenderStateSet(rwRENDERSTATEALPHATESTFUNCTION, (void *)alphaTest);
++    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void *)zWrite);
++    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void *)dstBlend);
++    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void *)srcBlend);
++    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, (void *)oldTexture);
++}
+diff --git a/port/linux/renderer/pipes/CustomCarEnvMapPipeline.cpp b/port/linux/renderer/pipes/CustomCarEnvMapPipeline.cpp
+index 2b05d56..5dcbe41 100644
+--- a/port/linux/renderer/pipes/CustomCarEnvMapPipeline.cpp
++++ b/port/linux/renderer/pipes/CustomCarEnvMapPipeline.cpp
+@@ -342,8 +342,9 @@ void CCustomCarEnvMapPipeline::CustomPipeRenderCB(RwResEntry *repEntry, void *ob
+         if (bScorched)
+             bSpecMap = false;
+ 
+-        // The console draws the paint, and then its own passes
+-        const bool bConsole = CPs2Picture::IsDrawing();
++        // The console draws the paint, and then its own passes (with PS2 Colour Tone on the GL ES 2 renderer, or
++        // within PS2 Graphics on the Vulkan one)
++        const bool bConsole = CPs2Picture::IsDrawing() || CPs2Picture::UsePs2CarEffects();
+         const bool bConsoleEnvMap1 = bConsole && bEnvMap1, bConsoleEnvMap2 = bConsole && bEnvMap2;
+         const bool bConsoleSpecMap = bConsole && bSpecMap && !bNoExtraPasses;
+         if (bConsole)
 diff --git a/port/linux/tools/ps2import.cpp b/port/linux/tools/ps2import.cpp
 index 13f2134..7f5846a 100644
 --- a/port/linux/tools/ps2import.cpp
@@ -1149,3 +1422,17 @@ index 6021d3c..d8619c5 100644
      {
          // as UpdateVariables' clocks: the fraction carried to the next frame
          double pauseModeMilliseconds = timeElapsed / timerDef.millisecondRatio + gTimeFractionPauseMode;
+diff --git a/src/Game/Renderer/Ps2Picture.h b/src/Game/Renderer/Ps2Picture.h
+index 65e2e2a..efada28 100644
+--- a/src/Game/Renderer/Ps2Picture.h
++++ b/src/Game/Renderer/Ps2Picture.h
+@@ -97,6 +97,9 @@ public:
+     static bool IsAvailable();
+     static bool IsOn() { return IsAvailable() && GetSetting(PS2_SETTING_GRAPHICS) != 0; }
+     static bool UsePs2DrawDistance() { return IsOn() && GetSetting(PS2_SETTING_DRAW_DISTANCE) != 0; }
++    // the console's own passes over the cars (environment map and specular): they follow PS2 Colour Tone, so the
++    // GL ES 2 renderer has them without the rest of PS2 Graphics (which it doesn't have yet)
++    static bool UsePs2CarEffects() { return GetSetting(PS2_SETTING_COLOUR_TONE) != 0; }
+     // the picture has black at its sides: on a screen wider than 4:3 only
+     static bool Is43();
+     // and is being drawn, on the whole of the screen's coordinates: the renderer narrows it

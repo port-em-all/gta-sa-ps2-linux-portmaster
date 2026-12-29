@@ -97,6 +97,9 @@ public:
     static bool IsAvailable();
     static bool IsOn() { return IsAvailable() && GetSetting(PS2_SETTING_GRAPHICS) != 0; }
     static bool UsePs2DrawDistance() { return IsOn() && GetSetting(PS2_SETTING_DRAW_DISTANCE) != 0; }
+    // the console's own passes over the cars (environment map and specular): they follow PS2 Colour Tone, so the
+    // GL ES 2 renderer has them without the rest of PS2 Graphics (which it doesn't have yet)
+    static bool UsePs2CarEffects() { return GetSetting(PS2_SETTING_COLOUR_TONE) != 0; }
     // the picture has black at its sides: on a screen wider than 4:3 only
     static bool Is43();
     // and is being drawn, on the whole of the screen's coordinates: the renderer narrows it

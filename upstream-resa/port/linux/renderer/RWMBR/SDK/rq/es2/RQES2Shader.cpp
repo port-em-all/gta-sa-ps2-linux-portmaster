@@ -279,6 +279,7 @@ void ES2Shader::InitializeAfterCompile()
     vBindings[SCV_PCEnvV].Setup(fullProgram, "PCEnvV");
     vBindings[SCV_PCEnvW].Setup(fullProgram, "PCEnvW");
     vBindings[SCV_PCEnvCombine].Setup(fullProgram, "PCEnvCombine");
+    vBindings[SCV_PCTexSize].Setup(fullProgram, "PCTexSize");
     vBindings[SCV_PCSpecDirection].Setup(fullProgram, "PCSpecDirection");
     vBindings[SCV_PCSpecColor].Setup(fullProgram, "PCSpecColor");
     vBindings[SCV_PCSpecLight].Setup(fullProgram, "PCSpecLight");

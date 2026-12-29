@@ -9,6 +9,7 @@
 #include "../RWMBR/SDK/driver/mbr/baintogl.h"
 #include "../RWMBR/SDK/driver/mbr/barstate.h"
 #include "../RWMBR/SDK/gl2toes2/emuinternal.h"
+#include "../RWMBR/SDK/rq/RQTexture.h"
 #include "../RWMBR/SDK/src/pipe/p2/p2stdcls.h"
 #include "../RWMBR/SDK/world/pipe/p2/mbr/nodeOpenGLAtomicAllInOne.h"
 #include "../RWMBR/SDK/world/pipe/p2/mbr/opengllights.h"
@@ -207,4 +208,62 @@ void PortPipeSetSpecular(const RwV3d *direction, const RwRGBAReal *lightSpecular
 void PortPipeResetSpecular()
 {
     emu_PCResetSpecular();
+}
+
+// PS2 Graphics' own passes over a car mesh (the console's environment map and specular highlights; PS2_PASS
+// PortPipeDrawConsolePass in Vulkan's custom_pipes.cpp): the map on stage 1, sampled nearest, times grey (128 is 1)
+// and added to what is there, with no depth write, no alpha test and no lighting or material colour of its own.
+// The vertices go through the same transform as the mesh's draw above, so the pass meets the same depths.
+//
+// RWMBR's emulator draws it like the Vulkan fork's mesh shader does: the camera-space normal through the rows u and v
+// (plus the second texture coordinates times w's x and y), reflected about light when the specular pass passes one.
+void PortPipeDrawConsolePass(RwResEntry *repEntry, RwInt32 mesh, RwTexture *texture, RwInt32 grey, const RwReal *u,
+                             const RwReal *v, RwReal texCoords1ScaleU, RwReal texCoords1ScaleV, const RwV3d *light)
+{
+    RwRaster *raster = texture ? RwTextureGetRaster(texture) : NULL;
+    RQTexture *tex = raster ? RASTEREXTFROMRASTER(raster)->tex : NULL;
+    RxOpenGLMeshInstanceData *instance = repEntry ? GetMesh(repEntry, mesh) : NULL;
+    if (tex == NULL || grey <= 0 || instance == NULL || u == NULL || v == NULL)
+        return;
+
+    RwBool vertexAlpha, zWrite;
+    RwBlendFunction srcBlend, dstBlend;
+    RwAlphaTestFunction alphaTest;
+    RwRaster *oldTexture;
+
+    RwRenderStateGet(rwRENDERSTATEVERTEXALPHAENABLE, &vertexAlpha);
+    RwRenderStateGet(rwRENDERSTATESRCBLEND, &srcBlend);
+    RwRenderStateGet(rwRENDERSTATEDESTBLEND, &dstBlend);
+    RwRenderStateGet(rwRENDERSTATEZWRITEENABLE, &zWrite);
+    RwRenderStateGet(rwRENDERSTATEALPHATESTFUNCTION, &alphaTest);
+    RwRenderStateGet(rwRENDERSTATETEXTURERASTER, &oldTexture);
+
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, (void *)NULL);
+    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void *)rwBLENDONE);
+    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void *)rwBLENDONE);
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void *)FALSE);
+    RwRenderStateSet(rwRENDERSTATEALPHATESTFUNCTION, (void *)rwALPHATESTFUNCTIONALWAYS);
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)TRUE);
+
+    const RwBool lighting = _rwOpenGLLightingEnabled;
+    if (lighting)
+        _rwOpenGLLightsEnable(FALSE);
+
+    const float w[4] = {(float)texCoords1ScaleU, (float)texCoords1ScaleV, 0.0f, 0.0f};
+    const float lightDirection[3] = {light ? light->x : 0.0f, light ? light->y : 0.0f, light ? light->z : 0.0f};
+    emu_PCSetConsolePass(tex, u, v, w, grey / 128.0f, light ? 1.0f : 0.0f, light ? lightDirection : NULL);
+
+    instance->DrawStored();
+
+    emu_PCResetEnvMap();
+
+    if (lighting)
+        _rwOpenGLLightsEnable(TRUE);
+
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)vertexAlpha);
+    RwRenderStateSet(rwRENDERSTATEALPHATESTFUNCTION, (void *)alphaTest);
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void *)zWrite);
+    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void *)dstBlend);
+    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void *)srcBlend);
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, (void *)oldTexture);
 }
