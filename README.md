@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="cover.png" alt="GTA: San Andreas — PortMaster Edition cover" width="480">
+  <img src="cover.png" alt="GTA: San Andreas — PS2 Edition cover" width="480">
 </p>
 
 <h1 align="center">Grand Theft Auto: San Andreas — PlayStation 2 port</h1>

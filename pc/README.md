@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="cover.png" alt="GTA: San Andreas — PortMaster Edition cover" width="420">
+  <img src="cover.png" alt="GTA: San Andreas — PS2 Edition cover" width="420">
 </p>
 
 # Grand Theft Auto: San Andreas — Linux x86_64 desktop build (OpenGL ES 2)
