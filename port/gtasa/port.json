@@ -18,7 +18,7 @@
         ],
         "image": {
             "screenshot": "screenshot.jpg",
-            "cover": null,
+            "cover": "cover.png",
             "thumbnail": null,
             "video": null
         },

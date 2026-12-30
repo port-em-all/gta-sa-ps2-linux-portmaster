@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="cover.png" alt="GTA: San Andreas — PortMaster Edition cover" width="420">
+</p>
+
 # Grand Theft Auto: San Andreas — Linux x86_64 desktop build (OpenGL ES 2)
 
 The same patched reSA source as the PortMaster handheld port, built natively for Linux x86_64 with the OpenGL
