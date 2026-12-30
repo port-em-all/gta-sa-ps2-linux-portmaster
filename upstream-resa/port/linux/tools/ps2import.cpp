@@ -14,6 +14,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -613,13 +614,28 @@ bool ends(const std::string &s, const char *with)
 
 constexpr size_t SECTOR = 2048;
 
-struct Disc { // ISO 9660
-    struct File { uint64_t at; uint32_t size; };
+struct Disc { // ISO 9660 image, or a folder with the disc's extracted files
+    struct File { uint64_t at; uint32_t size; fs::path source; };
     DiscFile in;
+    fs::path root; // set for an extracted disc folder
     std::map<std::string, File> files; // Lower case, with /
+    mutable std::vector<std::pair<uint64_t, size_t>> ranges; // folder mode: synthetic sector offsets of files
+    std::vector<File *> byIndex; // folder mode: File of each range (stable map nodes)
+    uint64_t nextAt = 0;
+    mutable std::ifstream folderIn;
+    mutable fs::path folderInPath;
 
     explicit Disc(const fs::path &path) : in(path, std::ios::binary)
     {
+        if (fs::is_directory(path)) {
+            root = path;
+            folderFiles(path, "", 0);
+            std::sort(ranges.begin(), ranges.end(),
+                      [](const std::pair<uint64_t, size_t> &a, const std::pair<uint64_t, size_t> &b) {
+                          return a.first < b.first;
+                      });
+            return;
+        }
         if (!in) throw Error("can't open " + path.string());
         const Bytes start = bytes(0, 8);
         if (!memcmp(start.data(), "MComprHD", 8)) throw Error("a .chd file: unpack it first, chdman extractdvd -i DISC.chd -o DISC.iso");
@@ -628,9 +644,62 @@ struct Disc { // ISO 9660
         const View v{d.data(), d.size()};
         folder(v.u32(158), v.u32(166), "", 0);
     }
+    // A folder with the disc's files: lower-case relative paths, each file at a synthetic sector-aligned offset
+    // (nothing is written; bytes() reads the file's own bytes through it).
+    void folderFiles(const fs::path &dir, const std::string &prefix, int depth)
+    {
+        if (depth > 8) throw Error("the disc folder is too deep");
+        std::vector<fs::directory_entry> entries;
+        for (const auto &e : fs::directory_iterator(dir)) entries.push_back(e);
+        std::sort(entries.begin(), entries.end(), [](const fs::directory_entry &a, const fs::directory_entry &b) {
+            return a.path().filename().string() < b.path().filename().string();
+        });
+        for (const auto &e : entries) {
+            std::string name = e.path().filename().string();
+            if (name.empty() || name[0] == '.') continue; // ., .., hidden and AppleDouble files
+            std::string key = lower(name.substr(0, name.find(';')));
+            if (key.empty() || key.find_first_of(std::string("/\\:\0", 4)) != std::string::npos)
+                throw Error("a file in the disc folder has an invalid name");
+            if (e.is_directory()) {
+                folderFiles(e.path(), prefix + key + "/", depth + 1);
+            } else if (e.is_regular_file()) {
+                const uint64_t size = fs::file_size(e.path());
+                if (size > 0xffffffffull) throw Error("a file in the disc folder is too big");
+                File f{nextAt, uint32_t(size), e.path()};
+                nextAt += (size + SECTOR - 1) / SECTOR * SECTOR;
+                const auto added = files.emplace(prefix + key, std::move(f));
+                if (added.second) {
+                    const size_t index = byIndex.size();
+                    byIndex.push_back(&added.first->second);
+                    ranges.emplace_back(added.first->second.at, index);
+                }
+            }
+        }
+    }
     Bytes bytes(uint64_t at, size_t size)
     {
         Bytes b(size);
+        if (!root.empty()) {
+            if (size == 0) return b;
+            const auto it = std::upper_bound(
+                ranges.begin(), ranges.end(), at,
+                [](uint64_t a, const std::pair<uint64_t, size_t> &r) { return a < r.first; });
+            if (it == ranges.begin()) throw Error("the disc folder is incomplete");
+            const File &f = *byIndex[std::prev(it)->second];
+            if (at < f.at || size > f.at + f.size - at) throw Error("the disc folder is incomplete");
+            if (folderInPath != f.source) {
+                folderIn.close();
+                folderIn.clear();
+                folderIn.open(f.source, std::ios::binary);
+                if (!folderIn) throw Error("can't open " + f.source.string());
+                folderInPath = f.source;
+            }
+            folderIn.clear();
+            folderIn.seekg(std::streamoff(at - f.at));
+            folderIn.read(reinterpret_cast<char *>(b.data()), std::streamsize(size));
+            if (size_t(folderIn.gcount()) != size) throw Error("the disc folder is incomplete");
+            return b;
+        }
         in.clear();
         in.seekg(std::streamoff(at));
         in.read(reinterpret_cast<char *>(b.data()), std::streamsize(size));
@@ -1200,7 +1269,7 @@ void run(const fs::path &image, const fs::path &out)
 int main(int argc, char **argv)
 {
     if (argc != 3) {
-        fprintf(stderr, "usage: ps2import DISC.iso NEW_FOLDER\nThe disc is the American version 3.00. The folder takes 5 GB\n");
+        fprintf(stderr, "usage: ps2import DISC.iso|DISC.chd|DISC_FOLDER NEW_FOLDER\nThe disc is the American version 3.00. The folder takes 5 GB\n");
         return 2;
     }
     setvbuf(stdout, nullptr, _IOLBF, 0);

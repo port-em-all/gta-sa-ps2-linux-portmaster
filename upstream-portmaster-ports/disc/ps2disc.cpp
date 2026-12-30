@@ -10,6 +10,8 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -26,15 +28,26 @@ constexpr uint64_t SECTOR = 2048;
 
 [[noreturn]] static void fail(const std::string &s) { throw std::runtime_error(s); }
 
-struct File { std::string path; uint64_t at; uint32_t size; };
+struct File { std::string path; uint64_t at; uint32_t size; fs::path source; };
 
 struct Disc
 {
 	DiscFile image;
 	std::vector<File> files;
+	bool folderMode = false;
+	std::vector<std::pair<uint64_t, size_t>> ranges; // folder mode: synthetic sector offsets of files
+	uint64_t nextAt = 0;
+	std::ifstream folderIn;
+	fs::path folderInPath;
 
 	explicit Disc(const char *name) : image(name, std::ios::binary)
 	{
+		if(fs::is_directory(name)){
+			folderMode = true;
+			scanFolder(name, "", 0);
+			std::sort(ranges.begin(), ranges.end(), [](const auto &a, const auto &b){ return a.first < b.first; });
+			return;
+		}
 		if(!image) fail("the disc image can't be opened, or is incomplete");
 		Bytes d = read(16*SECTOR, SECTOR);
 		if(memcmp(&d[1], "CD001", 5) != 0) fail("this isn't a disc image (.iso or .chd)");
@@ -42,8 +55,58 @@ struct Disc
 	}
 	static uint32_t number(const Bytes &b, size_t p) { return b[p] | b[p+1]<<8 | b[p+2]<<16 | (uint32_t)b[p+3]<<24; }
 
+	// A folder with the disc's extracted files: names become lower case with /, each file at a synthetic
+	// sector-aligned offset (nothing is written; read() reads the file's own bytes through it).
+	void scanFolder(const fs::path &dir, const std::string &prefix, int depth)
+	{
+		if(depth > 8) fail("the disc folder is too deep");
+		std::vector<fs::directory_entry> entries;
+		for(const auto &e : fs::directory_iterator(dir)) entries.push_back(e);
+		std::sort(entries.begin(), entries.end(), [](const auto &a, const auto &b){
+			return a.path().filename().string() < b.path().filename().string();
+		});
+		for(const auto &e : entries){
+			std::string name = e.path().filename().string();
+			if(name.empty() || name[0] == '.') continue;
+			std::string key = name.substr(0, name.find(';'));
+			for(char &c : key) c = char(tolower((unsigned char)c));
+			if(key.empty() || key.find_first_of("/\\:\0", 4) != std::string::npos)
+				fail("a file in the disc folder has an invalid name");
+			if(e.is_directory()){
+				scanFolder(e.path(), prefix + key + "/", depth + 1);
+			}else if(e.is_regular_file()){
+				const uint64_t size = fs::file_size(e.path());
+				if(size > 0xffffffffull) fail("a file in the disc folder is too big");
+				const size_t index = files.size();
+				files.push_back({prefix + key, nextAt, uint32_t(size), e.path()});
+				ranges.emplace_back(nextAt, index);
+				nextAt += (size + SECTOR - 1) / SECTOR * SECTOR;
+			}
+		}
+	}
+
 	void read(uint64_t at, uint8_t *to, size_t size)
 	{
+		if(folderMode){
+			if(size == 0) return;
+			const auto it = std::upper_bound(ranges.begin(), ranges.end(), at,
+				[](uint64_t a, const std::pair<uint64_t, size_t> &r){ return a < r.first; });
+			if(it == ranges.begin()) fail("the disc folder is incomplete");
+			const File &f = files[std::prev(it)->second];
+			if(at < f.at || size > f.at + f.size - at) fail("the disc folder is incomplete");
+			if(folderInPath != f.source){
+				folderIn.close();
+				folderIn.clear();
+				folderIn.open(f.source, std::ios::binary);
+				if(!folderIn) fail("can't open " + f.source.string());
+				folderInPath = f.source;
+			}
+			folderIn.clear();
+			folderIn.seekg(std::streamoff(at - f.at));
+			folderIn.read(reinterpret_cast<char *>(to), std::streamsize(size));
+			if(size_t(folderIn.gcount()) != size) fail("the disc folder is incomplete");
+			return;
+		}
 		image.clear();
 		image.seekg(at);
 		image.read((char*)to, size);
@@ -154,7 +217,7 @@ main(int argc, char *argv[])
 			fs::remove(from);
 			sync();
 		}else{
-			fprintf(stderr, "Usage: %s id DISC | files DISC NEW_FOLDER [SKIP...] | put FOLDER TARGET LAST\n", argv[0]);
+			fprintf(stderr, "Usage: %s id DISC | files DISC NEW_FOLDER [SKIP...] | put FOLDER TARGET LAST\nDISC is an .iso, a .chd, or a folder of the disc's files.\n", argv[0]);
 			return 2;
 		}
 	}catch(const std::exception &e){

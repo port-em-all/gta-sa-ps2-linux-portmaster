@@ -13,11 +13,13 @@ sa_modern contributors, aap and the librw contributors, and SilentPatch for fixe
 This port ships no game data. Use only a disc dump made from your own legally purchased PS2 disc; piracy is not
 supported and no game files or links to them are provided.
 
-1. Copy the image of your own American PS2 disc (SLUS-20946, version 3.00) into `roms/ports/gtasa/`: an
-   `.iso` (4.5 GB) or a `.chd` (about 2.7 GB), with any file name.
-2. Start "Grand Theft Auto San Andreas" from Ports. The first start makes the game's files from the image
-   (`gtasa/ps2data`, 5.4 GB); the image can be deleted afterwards. If there is not room for both, run
-   `ps2import DISC.iso NEW_FOLDER` of reSA on a Linux PC and copy the folder as `gtasa/ps2data`.
+1. Put your own American PS2 disc dump into the **`disc/`** folder (`roms/ports/gtasa/disc/`): either the disc
+   image itself (`.iso` 4.5 GB or `.chd` about 2.7 GB, SLUS-20946 version 3.00, with any file name), or the
+   extracted contents of the disc (`SYSTEM.CNF`, `SLUS_209.46` and the other files directly inside `disc/`).
+2. Start "Grand Theft Auto San Andreas" from Ports. No separate conversion step is needed: the launcher detects
+   the disc in `disc/` and makes the game's files from it (`gtasa/ps2data`, 5.3 GB) automatically on first start;
+   the disc files can be deleted afterwards and later starts go straight to the game. If there is not room for
+   both, run `ps2import DISC.iso NEW_FOLDER` of reSA on a Linux PC and copy the folder as `gtasa/ps2data`.
 
 **With the PC version:** instead of step 1, copy the folders `anim`, `audio`, `data`, `models` and `text`, and
 the file `stream.ini`, of version 1.0 into `gtasa/` (4.7 GB). `movies` is not needed.

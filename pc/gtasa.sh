@@ -1,7 +1,8 @@
 #!/bin/bash
 # GTA: San Andreas (PS2 disc import, OpenGL ES 2 build) - Linux x86_64 desktop launcher.
-# Put your own American PS2 disc image (.iso or .chd, SLUS-20946 v3.00) in this folder and run ./gtasa.sh;
-# the first start converts it to ps2data/ (about 5.4 GB), then starts the game. No game data is included.
+# Put your own American PS2 disc dump into the disc/ folder: an .iso or .chd file (SLUS-20946 v3.00), or the
+# disc's extracted files (SYSTEM.CNF, SLUS_209.46, ...). Run ./gtasa.sh; the first start converts it to ps2data/
+# (about 5.4 GB), then starts the game. No game data is included.
 # GTASA_PORT_WINDOWED=1 ./gtasa.sh opens a window instead of full screen; GTASA_RENDERER overrides the renderer.
 set -u
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)

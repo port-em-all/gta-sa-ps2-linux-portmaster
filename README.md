@@ -10,7 +10,24 @@ No game assets or data are included: the player must dump and supply their own l
 > You must own a legitimate physical copy of the PlayStation 2 disc and dump it yourself (the USA v3.00 disc,
 > SLUS-20946, which matches the reSA PS2 importer). Do not download ISO/CHD files from the internet.
 
-Repository: <https://github.com/port-em-all/gta-sa-ps2-linux-portmaster>
+Repository: <https://github.com/port-em-all/gta-sa-ps2-linux-portmaster>  
+Releases: <https://github.com/port-em-all/gta-sa-ps2-linux-portmaster/releases>
+
+## Releases and where the disc goes
+
+Each package has a **`disc/`** folder. Copy your own PS2 disc dump into it:
+
+- the disc image itself (`.iso` or `.chd`, any name), **or**
+- the extracted contents of the disc (`SYSTEM.CNF`, `SLUS_209.46` and the other files/folders directly inside `disc/`).
+
+Then start the game normally — **no manual conversion or preparation step**. On first start the launcher detects
+the disc in `disc/`, converts it automatically to `ps2data/` (shows progress in the launcher log; needs about 5.4 GB
+free and a few minutes on the Brick Pro), then starts the game. Afterwards the disc files can be deleted and later
+starts go straight to the game. On the PortMaster package the `disc/` folder is `roms/ports/gtasa/disc/`; on the PC
+package it is `gtasa-pc-x86_64/disc/`.
+
+No game data is included. Only use a dump of your own legally purchased PS2 disc (USA, v3.00, SLUS-20946); piracy
+is not supported.
 
 | | |
 |---|---|
@@ -137,6 +154,10 @@ This port builds the same source with the **OpenGL ES 2 renderer** (`-DGTASA_POR
    environment-map and specular passes over vehicle paint work on the GL ES 2 renderer when PS2 Colour Tone is
    on (the default with PS2 disc files), without Vulkan. The rest of the PS2 Graphics GS scene passes remain
    Vulkan-only.
+9. **Extracted PS2 disc folders** — `ps2import.cpp` and `ps2disc.cpp` accept a folder holding the disc's
+   extracted files (`SYSTEM.CNF`, `SLUS_209.46`... lower-case or upper-case names) as well as `.iso`/`.chd`, and
+   `disc.sh` finds such a folder next to an image. Both release packages have a `disc/` folder for the player's
+   own dump; the launcher converts it automatically on first start (`ps2data/`), with progress shown, then plays.
 
 Build: `build/Dockerfile` + `scripts/build.sh` — arm64 Debian 12 (glibc 2.36, binary needs ≤ 2.34), clang 14 +
 lld, OpenAL Soft 1.23.1 built in the image, SDL2/OpenAL from the system, libogg/libvorbis bundled, no FFmpeg

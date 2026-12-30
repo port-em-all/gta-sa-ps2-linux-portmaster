@@ -18,13 +18,16 @@ OpenAL Soft 1.23.1 and libogg/libvorbis are bundled in `libs/`; the launcher put
 
 1. Unpack `gtasa-pc-x86_64.tar.gz` and enter the folder:
    `tar xzf gtasa-pc-x86_64.tar.gz && cd gtasa-pc-x86_64`
-2. Put your own American PS2 disc image (`SLUS-20946`, v3.00, `.iso` or `.chd`, any name) in this folder.
-   (Or copy the PC v1.0 folders `anim/ audio/ data/ models/ text/` and `stream.ini` here instead.)
+2. Put your own American PS2 disc dump into the **`disc/`** folder: either the disc image itself (`.iso` or
+   `.chd`, SLUS-20946 v3.00, any name), or the extracted contents of the disc (`SYSTEM.CNF`, `SLUS_209.46` and
+   the other files directly inside `disc/`). (Or copy the PC v1.0 folders `anim/ audio/ data/ models/ text/`
+   and `stream.ini` into this main folder instead.)
 3. Run `./gtasa.sh`.
 
-The first start converts the disc image to `ps2data/` (about 5.4 GB; progress in the terminal and `log.txt`);
-afterwards the image can be deleted. Saves, `sa.ini` and the shader cache go to `userfiles-ps2/` (or `userfiles/`
-with the PC files) next to the game. `log.txt` holds the log of the last run.
+No separate conversion step is needed: on first start the launcher finds the disc in `disc/` and converts it to
+`ps2data/` automatically (about 5.4 GB, progress in the terminal and `log.txt`); afterwards the disc files can be
+deleted and later starts go straight to the game. Saves, `sa.ini` and the shader cache go to `userfiles-ps2/` (or
+`userfiles/` with the PC files) next to the game. `log.txt` holds the log of the last run.
 
 Environment variables:
 

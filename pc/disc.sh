@@ -21,8 +21,10 @@ disc_import() {
   local port="${DISC_WHERE:-ports/$(basename "$GAMEDIR")}" new="$GAMEDIR/unfinished" iso="" id="" other="" file free pid made percent shown=0
   chmod +x "$GAMEDIR/ps2disc" "$GAMEDIR/ps2import" 2>/dev/null
 
-  # Any name will do: the disc says itself which one it is
+  # Any name will do: the disc says itself which one it is. An .iso/.chd file, or a folder with the disc's own
+  # extracted files (SYSTEM.CNF among them).
   while IFS= read -r file; do
+    [ -n "$file" ] || continue
     if id=$("$GAMEDIR/ps2disc" id "$file" 2>&1); then
       [ "$id" = "$DISC_ID" ] && iso="$file" && break
       other="$(basename "$file") is another disc ($id). This game needs the American one, $DISC_ID."
@@ -30,15 +32,21 @@ disc_import() {
       other="$(basename "$file") can't be used: ${id#Error: }."
     fi
     echo "$other"
-  done < <(find -L "$GAMEDIR" -maxdepth 2 -type f \( -iname '*.iso' -o -iname '*.chd' \) ! -name '._*' 2>/dev/null | sort)
+  done < <(
+    {
+      find -L "$GAMEDIR" -maxdepth 2 -type f \( -iname '*.iso' -o -iname '*.chd' \) ! -name '._*' 2>/dev/null
+      find -L "$GAMEDIR" -maxdepth 2 -type f -iname 'system.cnf' ! -name '._*' 2>/dev/null |
+        while IFS= read -r cnf; do dirname "$cnf"; done
+    } | sort -u
+  )
 
   if [ -z "$iso" ]; then
     if [ -n "$other" ]; then
       disc_say "$other" 15
     elif [ -n "$(find -L "$GAMEDIR" -maxdepth 2 -type f \( -iname '*.cso' -o -iname '*.bin' -o -iname '*.7z' -o -iname '*.zip' \) 2>/dev/null)" ]; then
-      disc_say "The disc image has to be an .iso or .chd file. Unpack or convert it on a computer, then copy it to $port." 15
+      disc_say "The disc has to be an .iso or .chd file, or a folder with the disc's extracted files. Unpack or convert it on a computer, then copy it to the disc folder in $port." 15
     else
-      disc_say "Missing game files. Copy the .iso or .chd of your PS2 disc ($DISC_ID) to $port and start the game again." 15
+      disc_say "Missing game files. Copy the .iso or .chd of your PS2 disc ($DISC_ID), or the disc's extracted files, into the disc folder in $port and start the game again." 15
     fi
     return 1
   fi
@@ -64,7 +72,7 @@ disc_import() {
     fi
   done
   if wait $pid && "$GAMEDIR/ps2disc" put "$new" "$DISC_TO" "$DISC_LAST" >> "$GAMEDIR/import.txt" 2>&1; then
-    disc_say "The game is ready. The disc image isn't needed any more, you can delete it." 6
+    disc_say "The game is ready. The disc files aren't needed any more, you can delete them." 6
     return 0
   fi
   cat "$GAMEDIR/import.txt"
