@@ -33,7 +33,8 @@ while `ps2data/` is present.
 The port adds an in-game cheats menu with every cheat of this build (91 entries). The list is grouped by category
 (Weapons, Player, Wanted, Weather, Time, Spawn, Vehicle, Peds, World) with category tags, All/Favorites tabs
 with counts, ON/OFF toggle pills, favorite diamonds, a scrollbar, a selected-cheat hint and a result banner for
-the last action.
+the last action. The menu uses a clean Roboto Medium bitmap font for readability instead of the game's stylised
+PS2 fonts.
 
 - **Open / close:** hold **L1 + R1** and press **Select** (or **F10** on a keyboard).
 - **Move:** D-pad or left stick (hold to repeat), or Up/Down. **L1 / R1** page up/down, or PgUp/PgDn.

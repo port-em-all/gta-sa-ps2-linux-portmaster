@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/port-em-all/gta-sa-ps2-linux-portmaster/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/release-v1.1.0-orange"></a>
+  <a href="https://github.com/port-em-all/gta-sa-ps2-linux-portmaster/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/release-v1.1.1-orange"></a>
   <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue">
   <img alt="Renderer" src="https://img.shields.io/badge/renderer-OpenGL%20ES%202-2ea44f">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-PortMaster%20arm64%20%7C%20Linux%20x86__64-informational">
@@ -134,7 +134,8 @@ fresh install simply follows the two steps above (put the disc in `disc/` and st
   `PS2ColourTone=0`).
 - **Mipmapped PS2 TXD fix** — textures like the airport stewardess's `stew` (5 mip levels) load and render
   correctly on GL ES 2.
-- **Cheats menu** with all 91 cheats, favorites and filters — no keyboard or hex editing needed.
+- **Cheats menu** with all 91 cheats, favorites and filters — drawn in a clean, readable sans-serif font
+  (not the game's stylised PS2 fonts); no keyboard or hex editing needed.
 - **PocketOS-ready**: no port-side volume/brightness OSD or persistence; no `settings.conf`, `amixer`,
   backlight or motor GPIO writes; pause/resume and MENU+START quit behave as PocketOS expects.
 - **Pause & quit safety**: 100 ms frame-time clamp after resume, SIGTERM saves settings and exits **0** in
@@ -149,7 +150,8 @@ fresh install simply follows the two steps above (put the disc in `disc/` and st
 
 The menu is grouped into categories (Weapons, Player, Wanted, Weather, Time, Spawn, Vehicle, Peds, World) with
 category tags, **All / Favorites** tabs and counts, toggle pills (`ON`/`OFF`), a favorite diamond, a scrollbar,
-a selected-cheat hint and a result banner for the last action.
+a selected-cheat hint and a result banner for the last action. Text is rendered with a crisp Roboto Medium bitmap
+font so it stays readable on small handheld screens.
 
 - **Open / close:** hold **L1 + R1** and press **Select**; or **F10** (keyboard).
 - **Move:** D-pad or left stick (hold to repeat after ~0.45 s, then every 0.1 s); wraps around.

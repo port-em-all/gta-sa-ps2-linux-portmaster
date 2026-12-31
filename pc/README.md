@@ -49,7 +49,8 @@ Environment variables:
 
 In-game, hold **L1 + R1** and press **Select** (or press **F10**) for the cheats menu; keyboard arrows / PgUp /
 PgDn / Enter / F / Tab / Left / Right / Esc work there too. The list is grouped by category with All/Favorites
-tabs, ON/OFF toggle pills, favorite diamonds, a scrollbar and a result banner.
+tabs, ON/OFF toggle pills, favorite diamonds, a scrollbar and a result banner, drawn in a clean readable
+Roboto Medium bitmap font.
 
 ## Build it yourself
 

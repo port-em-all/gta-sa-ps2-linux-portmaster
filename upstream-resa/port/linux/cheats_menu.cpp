@@ -18,9 +18,9 @@
 #include "Core/Timer.h"
 #include "Maths/Rect.h"
 #include "Renderer/color.h"
-#include "Renderer/font.h"
 #include "Renderer/sprite2d.h"
 #include "skeleton/skeleton.h"
+#include "cheats_font_atlas.h"
 
 extern "C" void PortCheatsMenuUpdate();
 extern "C" void PortCheatsMenuRender();
@@ -421,7 +421,9 @@ extern "C" void PortCheatsMenuUpdate()
     const bool pageDown = pad->NewState.RightShoulder1 != 0 || CPad::NewKeyState.kPGDN != 0;
     const bool apply = pad->NewState.ButtonCross != 0 || CPad::NewKeyState.kENTER != 0 ||
                        CPad::NewKeyState.kNUMPAD_ENTER != 0;
-    const bool favorite = pad->NewState.ButtonTriangle != 0 || CPad::NewKeyState.kAscii['f'] != 0 ||
+    // Enter also maps to the pad's Triangle through VEHICLE_ENTER_EXIT, so only count a Triangle that isn't
+    // the keyboard's Enter; 'F' is checked as an ASCII key directly (it also maps to VEHICLE_ENTER_EXIT).
+    const bool favorite = (pad->NewState.ButtonTriangle != 0 && !apply) || CPad::NewKeyState.kAscii['f'] != 0 ||
                           CPad::NewKeyState.kAscii['F'] != 0;
     const bool filterButton = pad->NewState.LeftShoulder2 != 0 || pad->NewState.RightShoulder2 != 0 ||
                               pad->NewState.DPadLeft != 0 || pad->NewState.DPadRight != 0 ||
@@ -510,29 +512,151 @@ extern "C" void PortCheatsMenuUpdate()
 }
 
 namespace {
+// Clean bitmap font for the menu (Roboto Medium atlas): the game's own PS2 fonts are too hard to read at
+// menu sizes. Glyphs are drawn through CSprite2d's vertex buffer and flushed once at the end of the frame.
+RwTexture *s_fontTexture;
+bool s_fontTried;
+float s_fontPx = 14.0f;
+float s_fontScale = 1.0f;
+
+void EnsureFontTexture()
+{
+    if (s_fontTried)
+        return;
+    s_fontTried = true;
+    RwRaster *raster = RwRasterCreate(CHEATS_FONT_ATLAS_W, CHEATS_FONT_ATLAS_H, 32,
+                                      rwRASTERTYPETEXTURE | rwRASTERFORMAT8888);
+    if (!raster)
+        return;
+    RwUInt8 *pixels = RwRasterLock(raster, 0, rwRASTERLOCKWRITE | rwRASTERLOCKNOFETCH);
+    if (!pixels)
+    {
+        RwRasterDestroy(raster);
+        return;
+    }
+    const int stride = RwRasterGetStride(raster);
+    const int total = CHEATS_FONT_ATLAS_W * CHEATS_FONT_ATLAS_H;
+    int pos = 0;
+    for (unsigned int i = 0; i + 1 < kCheatsFontRLESize && pos < total; i += 2)
+    {
+        const unsigned int count = kCheatsFontRLE[i];
+        const RwUInt8 value = kCheatsFontRLE[i + 1];
+        for (unsigned int k = 0; k < count && pos < total; ++k, ++pos)
+        {
+            const int x = pos % CHEATS_FONT_ATLAS_W;
+            const int y = pos / CHEATS_FONT_ATLAS_W;
+            RwUInt8 *p = pixels + y * stride + x * 4;
+            p[0] = 255;  // B,G,R,A in memory for 8888
+            p[1] = 255;
+            p[2] = 255;
+            p[3] = value;
+        }
+    }
+    RwRasterUnlock(raster);
+    s_fontTexture = RwTextureCreate(raster);
+    if (!s_fontTexture)
+    {
+        RwRasterDestroy(raster);
+        return;
+    }
+    RwTextureSetName(s_fontTexture, "cheatsfont");
+    RwTextureSetFilterMode(s_fontTexture, rwFILTERLINEAR);
+    RwTextureSetAddressing(s_fontTexture, rwTEXTUREADDRESSCLAMP);
+}
+
+void FontSetPx(float px)
+{
+    s_fontPx = px;
+    s_fontScale = px / CHEATS_FONT_BASE_PX;
+}
+
+float FontHeight()
+{
+    return (CHEATS_FONT_ASCENT + CHEATS_FONT_DESCENT) * s_fontScale;
+}
+
 float TextWidth(const char *ascii)
 {
-    char gxt[256];
-    AsciiToGxtChar(ascii, gxt);
-    return CFont::GetStringWidth(gxt, true, false);
+    float w = 0.0f;
+    for (const unsigned char *p = (const unsigned char *)ascii; *p; ++p)
+    {
+        int code = *p;
+        if (code < 32 || code > 126)
+            code = '?';
+        w += kCheatsFontGlyphs[code - 32].advance * s_fontScale;
+    }
+    return w;
 }
 
-void DrawTextLeft(float x, float y, const char *ascii, const CRGBA &col)
+void BindFontState()
 {
-    char gxt[256];
-    AsciiToGxtChar(ascii, gxt);
-    CFont::SetColor(col);
-    CFont::PrintString(x, y, gxt);
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, (void *)RwTextureGetRaster(s_fontTexture));
+    RwRenderStateSet(rwRENDERSTATETEXTUREFILTER, (void *)rwFILTERLINEAR);
+    RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS, (void *)rwTEXTUREADDRESSCLAMP);
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void *)TRUE);
 }
 
-void DrawTextCentered(float cx, float y, const char *ascii, const CRGBA &col)
+void AddGlyphs(float x, float yTop, const char *ascii, const CRGBA &col)
 {
-    DrawTextLeft(cx - TextWidth(ascii) * 0.5f, y, ascii, col);
+    if (!s_fontTexture)
+        return;
+    BindFontState();
+    const float scale = s_fontScale;
+    const float baseline = yTop + CHEATS_FONT_ASCENT * scale;
+    float pen = x;
+    for (const unsigned char *p = (const unsigned char *)ascii; *p; ++p)
+    {
+        int code = *p;
+        if (code < 32 || code > 126)
+            code = '?';
+        const CheatsFontGlyph &g = kCheatsFontGlyphs[code - 32];
+        if (g.w > 0 && g.h > 0)
+        {
+            const float gx = pen + g.bearingX * scale;
+            const float gy = baseline - g.bearingY * scale;
+            const float gw = g.w * scale;
+            const float gh = g.h * scale;
+            const float u0 = g.x / (float)CHEATS_FONT_ATLAS_W;
+            const float v0 = g.y / (float)CHEATS_FONT_ATLAS_H;
+            const float u1 = (g.x + g.w) / (float)CHEATS_FONT_ATLAS_W;
+            const float v1 = (g.y + g.h) / (float)CHEATS_FONT_ATLAS_H;
+            CSprite2d::AddToBuffer(CRect(gx, gy, gx + gw, gy + gh), col, u0, v0, u1, v0, u0, v1, u1, v1);
+        }
+        pen += g.advance * scale;
+    }
 }
 
-void DrawTextRight(float right, float y, const char *ascii, const CRGBA &col)
+void FlushFont()
 {
-    DrawTextLeft(right - TextWidth(ascii), y, ascii, col);
+    if (!s_fontTexture)
+        return;
+    BindFontState();
+    CSprite2d::RenderVertexBuffer();
+    RwRenderStateSet(rwRENDERSTATETEXTUREADDRESS, (void *)rwTEXTUREADDRESSWRAP);
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, (void *)NULL);
+}
+
+void DrawTextLeft(float x, float y, const char *ascii, const CRGBA &col, bool shadow = false)
+{
+    EnsureFontTexture();
+    if (shadow)
+    {
+        float off = s_fontPx * 0.07f;
+        if (off < 1.0f)
+            off = 1.0f;
+        AddGlyphs(x + off, y + off, ascii, CRGBA(0, 0, 0, (RwUInt8)(col.alpha * 0.75f)));
+    }
+    AddGlyphs(x, y, ascii, col);
+}
+
+void DrawTextCentered(float cx, float y, const char *ascii, const CRGBA &col, bool shadow = false)
+{
+    DrawTextLeft(cx - TextWidth(ascii) * 0.5f, y, ascii, col, shadow);
+}
+
+void DrawTextRight(float right, float y, const char *ascii, const CRGBA &col, bool shadow = false)
+{
+    DrawTextLeft(right - TextWidth(ascii), y, ascii, col, shadow);
 }
 
 void DrawDiamond(float cx, float cy, float r, const CRGBA &col)
@@ -541,13 +665,13 @@ void DrawDiamond(float cx, float cy, float r, const CRGBA &col)
 }
 
 // small button badge and its label; returns the x after it
-float DrawControlHint(float x, float y, float scaleX, float scaleY, float boxH, const char *key, const char *label)
+float DrawControlHint(float x, float y, float px, float boxH, const char *key, const char *label)
 {
-    CFont::SetScale(scaleX, scaleY);
+    FontSetPx(px);
     const float keyW = TextWidth(key) + 12.0f;
     CSprite2d::DrawRect(CRect(x, y, x + keyW, y + boxH), CRGBA(78, 84, 112, 255));
     CSprite2d::DrawRect(CRect(x + 1.0f, y + 1.0f, x + keyW - 1.0f, y + boxH - 1.0f), CRGBA(26, 31, 50, 255));
-    const float ty = y + (boxH - CFont::GetHeight()) * 0.5f - 1.0f;
+    const float ty = y + (boxH - FontHeight()) * 0.5f;
     DrawTextLeft(x + 6.0f, ty, key, CRGBA(255, 214, 120, 255));
     const float labelX = x + keyW + 7.0f;
     DrawTextLeft(labelX, ty, label, CRGBA(176, 184, 204, 255));
@@ -559,6 +683,8 @@ extern "C" void PortCheatsMenuRender()
 {
     if (!s_open)
         return;
+
+    EnsureFontTexture();
 
     const float sw = (float)RsGlobal.screenWidth;
     const float sh = (float)RsGlobal.screenHeight;
@@ -602,24 +728,11 @@ extern "C" void PortCheatsMenuRender()
             ++active;
     }
 
-    CFont::SetBackground(false, false);
-    CFont::SetProportional(true);
-    CFont::SetFontStyle(FO_FONT_STYLE_STANDARD);
-    CFont::SetOrientation(FO_LEFT);
-    CFont::SetWrapx(sw);
-    CFont::SetRightJustifyWrap(0.0f);
-    CFont::SetCentreSize(0.0f);
-    CFont::SetDropColor(CRGBA(0, 0, 0, 255));
-    CFont::SetDropShadowPosition(1);
-    CFont::SetEdge(1);
-    CFont::SetJustify(false);
-
-    // The two tabs' labels and widths, with the tab font set while they are measured
+    // The two tabs' labels and widths
     char allLabel[32], favLabel[32];
     snprintf(allLabel, sizeof(allLabel), "ALL %d", NUM_CHEATS);
     snprintf(favLabel, sizeof(favLabel), "FAVORITES %d", favs);
-    const float tabScaleX = CX(0.36f), tabScaleY = CY(0.39f);
-    CFont::SetScale(tabScaleX, tabScaleY);
+    FontSetPx(11.0f * sy);
     const float tabAllW = TextWidth(allLabel) + 24.0f;
     const float tabFavW = TextWidth(favLabel) + 24.0f;
     const float tabFavX1 = CX(x1 - 16.0f);
@@ -647,10 +760,9 @@ extern "C" void PortCheatsMenuRender()
 
     // title with a small amber bar on its left
     CSprite2d::DrawRect(CRect(CX(x0 + 14.0f), CY(y0 + 12.0f), CX(x0 + 17.5f), CY(y0 + 33.0f)), CRGBA(224, 164, 48, 255));
-    CFont::SetScale(CX(0.78f), CY(0.84f));
-    CFont::SetEdge(1);
+    FontSetPx(23.0f * sy);
     DrawTextLeft(CX(x0 + 25.0f), CY(y0 + 6.0f), s_filter == LIST_ALL ? "CHEATS" : "FAVORITES",
-                 CRGBA(255, 224, 150, 255));
+                 CRGBA(255, 224, 150, 255), true);
 
     // subtitle: position in the list and active toggles
     {
@@ -661,16 +773,14 @@ extern "C" void PortCheatsMenuRender()
         else
             snprintf(info, sizeof(info), "%d / %d favorites  -  %d active", s_viewCount > 0 ? s_selected + 1 : 0,
                      s_viewCount, active);
-        CFont::SetScale(CX(0.34f), CY(0.38f));
-        CFont::SetEdge(0);
+        FontSetPx(10.5f * sy);
         DrawTextLeft(CX(x0 + 25.0f), CY(y0 + 29.0f), info, CRGBA(164, 174, 198, 255));
     }
 
     // tabs: inactive dark, active amber
     {
-        CFont::SetScale(tabScaleX, tabScaleY);
-        CFont::SetEdge(0);
-        const float ty = tabY0 + (tabH - CFont::GetHeight()) * 0.5f - 1.0f;
+        FontSetPx(11.0f * sy);
+        const float ty = tabY0 + (tabH - FontHeight()) * 0.5f;
         const float boxes[2][2] = {{tabAllX0, tabAllX1}, {tabFavX0, tabFavX1}};
         const char *labels[2] = {allLabel, favLabel};
         for (int t = 0; t < 2; ++t)
@@ -709,20 +819,16 @@ extern "C" void PortCheatsMenuRender()
         const float centreX = CX((cardX0 + cardX1) * 0.5f);
         DrawDiamond(centreX, CY(cardY0 + 27.0f), CX(6.0f), CRGBA(224, 164, 48, 255));
         DrawDiamond(centreX, CY(cardY0 + 27.0f), CX(2.5f), CRGBA(26, 21, 10, 255));
-        CFont::SetEdge(0);
-        CFont::SetDropShadowPosition(0);
-        CFont::SetScale(CX(0.60f), CY(0.66f));
+        FontSetPx(17.0f * sy);
         DrawTextCentered(centreX, CY(cardY0 + 45.0f), "NO FAVORITES YET", CRGBA(255, 214, 120, 255));
-        CFont::SetScale(CX(0.40f), CY(0.44f));
+        FontSetPx(11.0f * sy);
         DrawTextCentered(centreX, CY(cardY0 + 82.0f), "Highlight a cheat in the full list and press",
                          CRGBA(202, 210, 226, 255));
         DrawTextCentered(centreX, CY(cardY0 + 102.0f), "TRIANGLE (or F) to add it here.",
                          CRGBA(202, 210, 226, 255));
-        CFont::SetScale(CX(0.34f), CY(0.38f));
+        FontSetPx(9.5f * sy);
         DrawTextCentered(centreX, CY(cardY0 + 134.0f), "L2/R2 or LEFT/RIGHT switches to All cheats.",
                          CRGBA(140, 150, 174, 255));
-        CFont::SetDropShadowPosition(1);
-        CFont::SetEdge(1);
     }
     else
     {
@@ -755,19 +861,16 @@ extern "C" void PortCheatsMenuRender()
                             sel ? CRGBA(44, 28, 8, 255) : CRGBA(255, 204, 64, 255));
 
             // name
-            CFont::SetScale(CX(0.48f), CY(0.52f));
-            CFont::SetEdge(sel ? 0 : 1);
-            CFont::SetDropShadowPosition(sel ? 0 : 1);
+            FontSetPx(14.5f * sy);
             {
-                const float ty = CY(rowTop) + (CY(rowH) - CFont::GetHeight()) * 0.5f - 1.0f;
-                DrawTextLeft(CX(textX), ty, c.name, sel ? CRGBA(24, 16, 4, 255) : CRGBA(236, 238, 245, 255));
+                const float ty = CY(rowTop) + (CY(rowH) - FontHeight()) * 0.5f;
+                DrawTextLeft(CX(textX), ty, c.name, sel ? CRGBA(24, 16, 4, 255) : CRGBA(236, 238, 245, 255), !sel);
             }
 
             // category tag, right aligned in its column
-            CFont::SetScale(CX(0.29f), CY(0.32f));
-            CFont::SetEdge(0);
+            FontSetPx(9.5f * sy);
             {
-                const float ty = CY(rowTop) + (CY(rowH) - CFont::GetHeight()) * 0.5f - 1.0f;
+                const float ty = CY(rowTop) + (CY(rowH) - FontHeight()) * 0.5f;
                 DrawTextRight(CX(catRight), ty, s_catNames[c.cat],
                               sel ? CRGBA(96, 64, 18, 255) : CRGBA(120, 130, 156, 255));
             }
@@ -793,9 +896,8 @@ extern "C" void PortCheatsMenuRender()
                 }
                 CSprite2d::DrawRect(CRect(px0, py0, px1, py1), edge);
                 CSprite2d::DrawRect(CRect(px0 + 1.0f, py0 + 1.0f, px1 - 1.0f, py1 - 1.0f), fill);
-                CFont::SetScale(CX(0.30f), CY(0.34f));
-                CFont::SetEdge(0);
-                const float ty = py0 + (py1 - py0 - CFont::GetHeight()) * 0.5f - 1.0f;
+                FontSetPx(10.0f * sy);
+                const float ty = py0 + (py1 - py0 - FontHeight()) * 0.5f;
                 DrawTextCentered((px0 + px1) * 0.5f, ty, on ? "ON" : "OFF", txt);
             }
         }
@@ -823,7 +925,6 @@ extern "C" void PortCheatsMenuRender()
                         CRGBA(224, 164, 48, 76));
     const float dY0 = CY(footerY + 4.0f), dY1 = CY(footerY + 27.0f);
     const bool showStatus = s_status[0] != '\0' && s_ticksSinceStatus < 120;
-    CFont::SetEdge(0);
     if (showStatus)
     {
         float fade = 1.0f;
@@ -853,15 +954,15 @@ extern "C" void PortCheatsMenuRender()
         }
         CSprite2d::DrawRect(CRect(CX(x0 + 10.0f), dY0, CX(x1 - 16.0f), dY1), bg);
         CSprite2d::DrawRect(CRect(CX(x0 + 10.0f), dY0, CX(x0 + 13.5f), dY1), accent);
-        CFont::SetScale(CX(0.43f), CY(0.47f));
-        const float ty = dY0 + (dY1 - dY0 - CFont::GetHeight()) * 0.5f - 1.0f;
+        FontSetPx(12.0f * sy);
+        const float ty = dY0 + (dY1 - dY0 - FontHeight()) * 0.5f;
         DrawTextLeft(CX(x0 + 22.0f), ty, s_status, txt);
     }
     else if (s_viewCount > 0)
     {
         const CheatEntry &c = s_cheats[s_view[s_selected]];
-        CFont::SetScale(CX(0.41f), CY(0.45f));
-        const float ty = dY0 + (dY1 - dY0 - CFont::GetHeight()) * 0.5f - 1.0f;
+        FontSetPx(11.0f * sy);
+        const float ty = dY0 + (dY1 - dY0 - FontHeight()) * 0.5f;
         const float tx = CX(x0 + 18.0f);
         DrawTextLeft(tx, ty, s_catNames[c.cat], CRGBA(236, 182, 70, 255));
         float x = tx + TextWidth(s_catNames[c.cat]) + 10.0f;
@@ -872,8 +973,8 @@ extern "C" void PortCheatsMenuRender()
     }
     else
     {
-        CFont::SetScale(CX(0.41f), CY(0.45f));
-        const float ty = dY0 + (dY1 - dY0 - CFont::GetHeight()) * 0.5f - 1.0f;
+        FontSetPx(11.0f * sy);
+        const float ty = dY0 + (dY1 - dY0 - FontHeight()) * 0.5f;
         DrawTextLeft(CX(x0 + 18.0f), ty, "Press L2/R2 or LEFT/RIGHT to switch back to all cheats",
                      CRGBA(180, 188, 210, 255));
     }
@@ -881,24 +982,22 @@ extern "C" void PortCheatsMenuRender()
     // control hints: two compact rows of badges
     {
         const float hh = CY(13.0f);
-        const float scx = CX(0.30f), scy = CY(0.34f);
+        const float hpx = 9.5f * sy;
         float hx;
         float hy = CY(footerY + 33.0f);
         hx = CX(x0 + 16.0f);
-        hx = DrawControlHint(hx, hy, scx, scy, hh, "D-PAD", "Move");
-        hx = DrawControlHint(hx, hy, scx, scy, hh, "L1/R1", "Page");
-        hx = DrawControlHint(hx, hy, scx, scy, hh, "CROSS", "Use");
-        DrawControlHint(hx, hy, scx, scy, hh, "TRIANGLE", "Favorite");
+        hx = DrawControlHint(hx, hy, hpx, hh, "D-PAD", "Move");
+        hx = DrawControlHint(hx, hy, hpx, hh, "L1/R1", "Page");
+        hx = DrawControlHint(hx, hy, hpx, hh, "CROSS", "Use");
+        DrawControlHint(hx, hy, hpx, hh, "TRIANGLE", "Favorite");
         hy = CY(footerY + 48.0f);
         hx = CX(x0 + 16.0f);
-        hx = DrawControlHint(hx, hy, scx, scy, hh, "L2/R2", "Switch list");
-        hx = DrawControlHint(hx, hy, scx, scy, hh, "CIRCLE", "Close");
-        DrawControlHint(hx, hy, scx, scy, hh, "F10", "Open / Close");
+        hx = DrawControlHint(hx, hy, hpx, hh, "L2/R2", "Switch list");
+        hx = DrawControlHint(hx, hy, hpx, hh, "CIRCLE", "Close");
+        DrawControlHint(hx, hy, hpx, hh, "F10", "Open / Close");
     }
 
-    RenderFontBuffer();
-    CFont::SetEdge(0);
-    CFont::SetDropShadowPosition(0);
+    FlushFont();
 
 #undef CX
 #undef CY
