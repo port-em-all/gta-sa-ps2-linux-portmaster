@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/port-em-all/gta-sa-ps2-linux-portmaster/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/release-v1.0.0-orange"></a>
+  <a href="https://github.com/port-em-all/gta-sa-ps2-linux-portmaster/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/release-v1.1.0-orange"></a>
   <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue">
   <img alt="Renderer" src="https://img.shields.io/badge/renderer-OpenGL%20ES%202-2ea44f">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-PortMaster%20arm64%20%7C%20Linux%20x86__64-informational">
@@ -66,6 +66,23 @@ game. Afterwards the disc files can be deleted and later starts go straight to t
 
 PC files (v1.0) can also be used instead of a PS2 dump: copy `anim/`, `audio/`, `data/`, `models/`, `text/` and
 `stream.ini` into the main PC package folder.
+
+### 🔄 Updating from an older release
+
+Your imported game, saves and settings live outside the files the release replaces, so updating does **not**
+re-import the disc:
+
+- **PortMaster handheld:** download the new `gtasa.zip`, unzip it over the same `roms/ports/` folder and replace
+  the existing files. Keep `roms/ports/gtasa/ps2data/` (the imported game) and
+  `roms/ports/gtasa/userfiles-ps2/` (saves, `sa.ini`, `cheats_favorites.txt`, shader cache) — the archive does not
+  contain them, so they stay. Start the game from Ports; it uses the existing `ps2data/` directly.
+- **Linux x86_64 PC:** download the new `gtasa-pc-x86_64.tar.gz` and either extract it next to the old folder and
+  copy `ps2data/` and `userfiles-ps2/` into the new `gtasa-pc-x86_64/`, or extract it over the old folder
+  (`tar xzf gtasa-pc-x86_64.tar.gz`); files not in the archive (`ps2data/`, `userfiles-ps2/`, disc files in
+  `disc/`) are left untouched. Run `./gtasa.sh`.
+
+No re-import is needed while `ps2data/` is present; saves, settings and cheats favorites stay compatible. A
+fresh install simply follows the two steps above (put the disc in `disc/` and start).
 
 ---
 

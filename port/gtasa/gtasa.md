@@ -24,6 +24,10 @@ supported and no game files or links to them are provided.
 **With the PC version:** instead of step 1, copy the folders `anim`, `audio`, `data`, `models` and `text`, and
 the file `stream.ini`, of version 1.0 into `gtasa/` (4.7 GB). `movies` is not needed.
 
+**Updating:** unzip the new package over `roms/ports/` (replace existing files). Keep `gtasa/ps2data/` and
+`gtasa/userfiles-ps2/` — they are not in the archive, so saves/settings/favorites stay and no re-import is done
+while `ps2data/` is present.
+
 ## Cheats menu
 
 The port adds an in-game cheats menu with every cheat of this build (91 entries). The list is grouped by category

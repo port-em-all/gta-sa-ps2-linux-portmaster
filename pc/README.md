@@ -33,6 +33,14 @@ No separate conversion step is needed: on first start the launcher finds the dis
 deleted and later starts go straight to the game. Saves, `sa.ini` and the shader cache go to `userfiles-ps2/` (or
 `userfiles/` with the PC files) next to the game. `log.txt` holds the log of the last run.
 
+### Updating from an older version
+
+Download the new `gtasa-pc-x86_64.tar.gz` and either extract it next to the old folder and copy `ps2data/` and
+`userfiles-ps2/` into the new `gtasa-pc-x86_64/`, or extract it over the old folder
+(`tar xzf gtasa-pc-x86_64.tar.gz`): files not in the archive (`ps2data/`, `userfiles-ps2/`, disc files in `disc/`)
+are left alone. Run `./gtasa.sh`; no re-import is needed while `ps2data/` is present, and saves, settings and
+cheats favorites stay compatible.
+
 Environment variables:
 
 - `GTASA_PORT_WINDOWED=1 ./gtasa.sh` — window instead of full screen.
