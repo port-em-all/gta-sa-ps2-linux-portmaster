@@ -130,15 +130,24 @@ PC files (v1.0) can also be used instead of a PS2 dump: copy `anim/`, `audio/`, 
 
 ## 🎮 Cheats menu
 
+The menu is grouped into categories (Weapons, Player, Wanted, Weather, Time, Spawn, Vehicle, Peds, World) with
+category tags, **All / Favorites** tabs and counts, toggle pills (`ON`/`OFF`), a favorite diamond, a scrollbar,
+a selected-cheat hint and a result banner for the last action.
+
 - **Open / close:** hold **L1 + R1** and press **Select**; or **F10** (keyboard).
 - **Move:** D-pad or left stick (hold to repeat after ~0.45 s, then every 0.1 s); wraps around.
   **L1 / R1** page (12 rows); keyboard arrows / PgUp / PgDn.
-- **Use:** Cross / Enter. Toggles show `[ON]` / `[OFF]`; action cheats show `Applied: ...`.
-- **Favorite:** Triangle / `F` adds or removes the selected cheat (amber square marks it).
-  **L2 / R2** or `Tab` switches **All** (91) / **Favorites**. Favorites persist in
+- **Use:** Cross / Enter. Toggles show a green `ON` / grey `OFF` pill and count in the header; action cheats show
+  `Applied: ...` in the result banner.
+- **Favorite:** Triangle / `F` adds or removes the selected cheat (amber diamond marks it; the Favorites tab
+  shows the count and an explanatory card while empty).
+  **L2 / R2**, **Left / Right**, or `Tab` switches **All** (91) / **Favorites**. Favorites persist in
   `$GTASA_USER_DIR/cheats_favorites.txt`.
 - **Close:** Circle / Select / Esc. The game pauses while the menu is open and sees no input until the close
   button is released.
+
+Buttons are shown as badges at the bottom of the panel (`D-PAD Move`, `L1/R1 Page`, `CROSS Use`,
+`TRIANGLE Favorite`, `L2/R2 Switch list`, `CIRCLE Close`, `F10 Open / Close`).
 
 ---
 
@@ -315,7 +324,10 @@ This port builds the same source with the **OpenGL ES 2 renderer** (`-DGTASA_POR
    upstream's paletted output crashed the GL ES 2 build on `fonts.txd`). Also accepts an extracted disc folder
    as the disc source, as does `ps2disc`; `disc.sh` finds such folders and points to `disc/`.
 4. **`port/linux/cheats_menu.cpp`** + hooks in `Game.cpp` and `Main.cpp` — the cheats menu with all 91 cheats,
-   favorites and filters.
+   favorites and filters, redesigned UI: entries grouped by category with right-aligned tags, All/Favorites tabs
+   with counts, amber gradient panel with header band, zebra rows and selected-row accent, favorite diamonds,
+   green/grey toggle pills, scrollbar, selected-cheat hint and result banner, empty Favorites card, and
+   badge-style button hints; Left/Right also switches lists.
 5. **Port pause/quit integration** — `Timer.cpp` frame-time clamp (`PORT_MAX_FRAME_MS` 100 ms, dropping the
    gap), `osw_linux.cpp` SIGTERM/SIGINT handler (quit, save settings, exit 0, 2 s SIGALRM fallback, SIGPIPE
    ignored), `hang_watchdog.cpp` SIGCONT resume handling.

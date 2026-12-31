@@ -40,7 +40,8 @@ Environment variables:
 - `GTASA_PORT_TEST_PAD=/path/file` — test harness virtual pad/keyboard input (see the reSA sources).
 
 In-game, hold **L1 + R1** and press **Select** (or press **F10**) for the cheats menu; keyboard arrows / PgUp /
-PgDn / Enter / F / Tab / Esc work there too.
+PgDn / Enter / F / Tab / Left / Right / Esc work there too. The list is grouped by category with All/Favorites
+tabs, ON/OFF toggle pills, favorite diamonds, a scrollbar and a result banner.
 
 ## Build it yourself
 

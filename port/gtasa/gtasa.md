@@ -26,18 +26,21 @@ the file `stream.ini`, of version 1.0 into `gtasa/` (4.7 GB). `movies` is not ne
 
 ## Cheats menu
 
-The port adds an in-game cheats menu with every cheat of this build (91 entries: weapons, health/money,
-spawn vehicles, weather, time, traffic, pedestrian and player cheats).
+The port adds an in-game cheats menu with every cheat of this build (91 entries). The list is grouped by category
+(Weapons, Player, Wanted, Weather, Time, Spawn, Vehicle, Peds, World) with category tags, All/Favorites tabs
+with counts, ON/OFF toggle pills, favorite diamonds, a scrollbar, a selected-cheat hint and a result banner for
+the last action.
 
 - **Open / close:** hold **L1 + R1** and press **Select** (or **F10** on a keyboard).
 - **Move:** D-pad or left stick (hold to repeat), or Up/Down. **L1 / R1** page up/down, or PgUp/PgDn.
-- **Use a cheat:** Cross (or **Enter**). Toggles show `[ON]` / `[OFF]`.
-- **Favorite:** Triangle (or **F**) adds/removes the selected cheat from Favorites (a square marks it).
-- **List:** L2 / R2 (or **Tab**) switches between **All** cheats and **Favorites**.
+- **Use a cheat:** Cross (or **Enter**). Toggles show an `ON` / `OFF` pill.
+- **Favorite:** Triangle (or **F**) adds/removes the selected cheat from Favorites (an amber diamond marks it).
+- **List:** L2 / R2, Left / Right (or **Tab**) switches between **All** cheats and **Favorites**.
 - **Close:** Circle or Select (or **Esc**).
 
-Favorites are saved in `gtasa/userfiles-ps2/cheats_favorites.txt` (or `userfiles/` with the PC files) and
-stay across runs. The game pauses while the menu is open and sees no input until the closing button is let go.
+Buttons are shown as badges along the bottom of the panel. Favorites are saved in
+`gtasa/userfiles-ps2/cheats_favorites.txt` (or `userfiles/` with the PC files) and stay across runs. The game
+pauses while the menu is open and sees no input until the closing button is let go.
 
 ## Volume, brightness, power and rumble on PocketOS
 
